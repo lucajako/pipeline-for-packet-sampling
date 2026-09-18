@@ -75,6 +75,8 @@ static __always_inline uint8_t* mac_to_ipv6_id(const __u8 mac[6], __u8 addr[16])
     addr[13] = mac[3];
     addr[14] = mac[4];
     addr[15] = mac[5];
+
+    return addr;
 }
 
 // Support function to insert a tuple related to 1D statistics when it is not present
@@ -385,8 +387,8 @@ int xdp_ingress(struct xdp_md *ctx){
         my_final_package->my_packet.dport = 60;
         my_final_package->my_packet.ip_proto = my_final_package->my_packet.eth_proto;
         my_final_package->my_packet.IPType = 1;
-        my_final_package->my_packet.src_ip.v4 = mac_to_ipv6_id(my_final_package->my_packet.src_mac, my_final_package->my_packet.src_ip.v6);
-        my_final_package->my_packet.dst_ip.v4 = mac_to_ipv6_id(my_final_package->my_packet.dst_mac, my_final_package->my_packet.dst_ip.v6);
+        my_final_package->my_packet.src_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.src_mac, my_final_package->my_packet.src_ip.v6);
+        my_final_package->my_packet.dst_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.dst_mac, my_final_package->my_packet.dst_ip.v6);
         
         bpf_trace_printk("Packet with unhandled protocol: %u\n", sizeof("Packet with unhandled protocol: %u\n"), my_final_package->my_packet.eth_proto);
 
