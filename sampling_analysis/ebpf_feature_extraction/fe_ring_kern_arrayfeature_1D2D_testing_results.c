@@ -53,7 +53,7 @@ static unsigned long sumdiff(unsigned long a, unsigned long b, short sign) {
     return n;
 }
 
-static __always_inline void mac_to_ipv6_id( const __u8 mac[6], __u8 addr[16]) {
+static __always_inline uint8_t* mac_to_ipv6_id(const __u8 mac[6], __u8 addr[16]) {
     // Synthetic MAC namespace: fd00:0000:0000:0000:0000::/80
 
     addr[0] = 0xfd;
@@ -119,8 +119,6 @@ static __always_inline void insert_tuple(struct all_dumped_IS_t my_all_dsi, __u8
 
 // Support function to update a tuple related to 1D statistics
 static __always_inline void update_tuple(struct all_dumped_IS_t * pointer, __u8 map, struct packet_infos_t my_packet, struct decay_factor_t *decay_factor, struct lambda_t *my_lambda_p) {
-
-    uint64_t tmp_delta_time = 0;
     
     // JITTER
     if (map == 0) {
@@ -145,7 +143,7 @@ static __always_inline void update_tuple(struct all_dumped_IS_t * pointer, __u8 
             decay_factor->delta_time = my_packet.timestamp - pointer->dumped_IS[i].t_last;
             decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
             //bpf_trace_printk("%d, tmp_delta_time: %lu:::%ld", sizeof("%d, tmp_delta_time: %lu:::%ld"), i, tmp_delta_time, tmp_delta_time);
-            
+
             pointer->dumped_IS[i].w = (pointer->dumped_IS[i].w >> decay_factor->my_shift) + 1;
             pointer->dumped_IS[i].LS = (pointer->dumped_IS[i].LS >> decay_factor->my_shift) + my_packet.pkt_len;
             pointer->dumped_IS[i].SS = (pointer->dumped_IS[i].SS >> decay_factor->my_shift) + my_packet.pkt_len * my_packet.pkt_len;          
@@ -892,8 +890,8 @@ int xdp_ingress(struct xdp_md *ctx){
         struct all_dumped_IS_t *socket_stream_j = bpf_map_lookup_elem(&socket_map, &(my_support_keys->k_support_ip_port_j));
         __u8 no_stream_j = 0;
 
-        struct all_support_dumped_IS_t *IPport_map_fd_i = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_i));
-        struct all_support_dumped_IS_t *IPport_map_fd_j = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_j));
+        //struct all_support_dumped_IS_t *IPport_map_fd_i = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_i));
+        //struct all_support_dumped_IS_t *IPport_map_fd_j = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_j));
 
         if (socket_stream_j == NULL)
             no_stream_j = 1;

@@ -185,7 +185,7 @@ struct all_key_support_t {
 
 struct support_dumped_IS_t {
     int64_t SR;        // sum of residuals
-    uint64_t t_last_ns;   // in nanoseconds
+    uint64_t t_last;   // in nanoseconds
 };
 
 struct all_support_dumped_IS_t {
