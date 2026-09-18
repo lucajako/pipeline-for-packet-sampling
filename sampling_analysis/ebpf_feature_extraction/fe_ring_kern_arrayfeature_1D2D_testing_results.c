@@ -386,11 +386,15 @@ int xdp_ingress(struct xdp_md *ctx){
         my_final_package->my_packet.sport = 60;
         my_final_package->my_packet.dport = 60;
         my_final_package->my_packet.ip_proto = my_final_package->my_packet.eth_proto;
-        my_final_package->my_packet.IPType = 1;
-        my_final_package->my_packet.src_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.src_mac, my_final_package->my_packet.src_ip.v6);
-        my_final_package->my_packet.dst_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.dst_mac, my_final_package->my_packet.dst_ip.v6);
+        my_final_package->my_packet.IPType = 0;
+        my_final_package->my_packet.src_ip.v4 = 0;
+        my_final_package->my_packet.dst_ip.v4 = 0;
+
+        //my_final_package->my_packet.IPType = 1;
+        //my_final_package->my_packet.src_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.src_mac, my_final_package->my_packet.src_ip.v6);
+        //my_final_package->my_packet.dst_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.dst_mac, my_final_package->my_packet.dst_ip.v6);
         
-        bpf_trace_printk("Packet with unhandled protocol: %u\n", sizeof("Packet with unhandled protocol: %u\n"), my_final_package->my_packet.eth_proto);
+        //bpf_trace_printk("Packet with unhandled protocol: %u\n", sizeof("Packet with unhandled protocol: %u\n"), my_final_package->my_packet.eth_proto);
 
     }
 
