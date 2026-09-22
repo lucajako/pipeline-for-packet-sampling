@@ -31,10 +31,10 @@ sudo ldconfig
 
 static volatile bool exiting = false;
 // to store the features in the dedicated csv file 
-char filename[] = "features_extracted_adjusting_methodology/ARP_MitM_1D2D.csv";
-//char filename[] = "features_extracted_adjusting_methodology/Mirai_Botnet_1D2D_no_cdp.csv";
-//char filename[] = "features_extracted_adjusting_computation/SSDP_Flood_1D_nosquareroot_ms_ms.csv";
-//char filename[] = "features_extracted_adjusting_computation/SSL_Renegotiation_1D_nosquareroot_ms_ms.csv";
+//char filename[] = "fe_final/ARP_MitM_1D2D.csv";
+//char filename[] = "fe_final/Mirai_Botnet_1D2D_no_cdp.csv";
+//char filename[] = "fe_final/SSDP_Flood_1D2D.csv.csv";
+//char filename[] = "fe_final/active_wiretap_1D2D.csv";
 
 static void handle_signal(int sig) {
     exiting = true;

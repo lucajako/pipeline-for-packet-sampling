@@ -53,6 +53,7 @@ static unsigned long sumdiff(unsigned long a, unsigned long b, short sign) {
     return n;
 }
 
+/*
 static __always_inline uint8_t* mac_to_ipv6_id(const __u8 mac[6], __u8 addr[16]) {
     // Synthetic MAC namespace: fd00:0000:0000:0000:0000::/80
 
@@ -78,7 +79,7 @@ static __always_inline uint8_t* mac_to_ipv6_id(const __u8 mac[6], __u8 addr[16])
 
     return addr;
 }
-
+*/
 // Support function to insert a tuple related to 1D statistics when it is not present
 static __always_inline void insert_tuple(struct all_dumped_IS_t my_all_dsi, __u8 map, struct packet_infos_t my_packet, struct all_key_t *my_keys) {
 
