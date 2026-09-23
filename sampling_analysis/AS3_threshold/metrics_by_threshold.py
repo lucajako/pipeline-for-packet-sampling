@@ -5,31 +5,40 @@ import numpy as np
 
 ATTACKS = {
     "active_wiretap": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/active_wiretap_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/active_wiretap_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/active_wiretap_per_flow_TL.csv"
     },
     "arp_mitm": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/arp_mitm_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/arp_mitm_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/arp_mitm_per_flow_TL.csv"
     },
     "fuzzing": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/fuzzing_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/fuzzing_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/fuzzing_per_flow_TL.csv"
     },
     "mirai_botnet": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/mirai_botnet_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/mirai_botnet_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/mirai_botnet_per_flow_TL.csv"
     },
     "os_scan": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/os_scan_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/os_scan_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/os_scan_per_flow_TL.csv"
     },
     "ssdp_flood": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/ssdp_flood_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/ssdp_flood_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/ssdp_flood_per_flow_TL.csv"
     },
-    "ssl_renegotation": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/ssl_renegotation_flow_labels_hamming.csv"
+    "ssl_renegotiation": {
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/ssl_renegotiation_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/ssl_renegotiation_per_flow_TL.csv"
     },
     "syn_dos": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/syn_dos_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/syn_dos_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/syn_dos_per_flow_TL.csv"
     },
     "video_injection": {
-        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/video_injection_flow_labels_hamming.csv"
+        "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/video_injection_flow_labels_hamming.csv",
+        "per_flow_tl_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/per_flow_TL/video_injection_per_flow_TL.csv"
     }
 }
 
@@ -39,54 +48,85 @@ def compute_metrics_by_threshold(a):
 
     flows_labels_hammings = pd.read_csv(str(Path(ATTACKS[a]["flow_labels_hamming_path"]).expanduser()))
 
-    flow_ids = flows_labels_hammings["flow_id"]
-    labels = flows_labels_hammings["label"]
-    hamming_distance = flows_labels_hammings["hamming_distance"]
+    flow_ids = flows_labels_hammings["flow_id"].to_numpy()
+    labels = flows_labels_hammings["label"].to_numpy()
+    hamming_distance = flows_labels_hammings["hamming_distance"].to_numpy()
 
-    #per_flow_true_label = pd.read_csv(str(Path(ATTACKS[a]["per_flow_tl_path"]).expanduser()))
-    #per_flow_flow_ids = per_flow_true_labels["flow_id"]
-    #per_flow_labels = per_flow_true_labels["label"]
+    per_flow_true_labels = pd.read_csv(str(Path(ATTACKS[a]["per_flow_tl_path"]).expanduser()))
+    per_flow_flow_ids = per_flow_true_labels["flow_id"].to_numpy()
+    per_flow_labels = per_flow_true_labels["label"].to_numpy()
 
-    outcomes = {}
+    flow_true_label_dict = dict(zip(per_flow_flow_ids, per_flow_labels))
+    
+    unique_flow_ids = list(dict.fromkeys(flow_id for flow_id in flow_ids
+            if flow_id is not None))
+    
+    outcomes = []
 
     for th in THRESHOLDS:
 
-        threshold_labels = (hamming_distance >= th)
+        print(f"Threshold: {th}")
+        print("Per-packet metrics")
+        # packet-level predictions
+        threshold_labels = hamming_distance <= th
 
-        tp = np.sum(threshold_labels == 1 & labels == 1)
-        fp = np.sum(threshold_labels == 1 & labels == 0)
-        fn = np.sum(threshold_labels == 0 & labels == 1)
-        tn = np.sum(threshold_labels == 0 & labels == 0)
+        valid = ~np.isnan(hamming_distance)
 
-        unique_flow_ids = list(dict.fromkeys( flow_id for flow_id in flow_ids if flow_id is not None))
+        true_labels = labels[valid]
+        predictions = threshold_labels[valid]
+        
+        tp = np.sum((predictions == 1) & (true_labels == 1))
+        fp = np.sum((predictions == 1) & (true_labels == 0))
+        fn = np.sum((predictions == 0) & (true_labels == 1))
+        tn = np.sum((predictions == 0) & (true_labels == 0))
 
+        # flow-level predictions
+        
         tp_flow = 0
         tn_flow = 0
         fn_flow = 0
         fp_flow = 0
 
+        print("Per-flow metrics")
         for ufi in unique_flow_ids:
-            index = np.where(flow_ids == ufi)[0][0]
-            th_pred = threshold_labels[index]
+            indexes = (flow_ids == ufi) & valid
 
-            #per_flow_index = np.where(per_flow_flow_ids == ufi)[0][0]
-            #flow_label = per_flow_labels[per_flow_index]
-            flow_label = 0
+            if not np.any(indexes):
+                continue
 
-            if th_pred and flow_label:
+            flow_pred = np.any(threshold_labels[indexes])
+            flow_label = bool(flow_true_label_dict[ufi])
+
+            if flow_pred and flow_label:
                 tp_flow += 1
-            elif th_pred and not flow_label:
+            elif flow_pred and not flow_label:
                 fp_flow += 1
-            elif not th_pred and flow_label:
+            elif not flow_pred and flow_label:
                 fn_flow += 1
             else:
                 tn_flow += 1
 
-        outcomes[th] = {tn, tp, fn, fp, tn_flow, tp_flow, fn_flow, fp_flow}
+        outcomes.append({
+            "threshold": th,
+
+            "tn": int(tn),
+            "tp": int(tp),
+            "fn": int(fn),
+            "fp": int(fp),
+
+            "tn_flow": tn_flow,
+            "tp_flow": tp_flow,
+            "fn_flow": fn_flow,
+            "fp_flow": fp_flow
+        })
 
     # saving in a final csv
-
+    output_path = f"~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/threshold_results/{a}_result_thresholds.csv"
+    print(f"Writing threshold results to {output_path}")
+    pd.DataFrame(outcomes).to_csv(str(Path(output_path).expanduser()), index=False)
+    
     return
+
 
 def main():
     parser = argparse.ArgumentParser()

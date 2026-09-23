@@ -29,7 +29,7 @@ ATTACKS = {
         "pcap_path": "~/knad/SSDP Flood/SSDP_Flood_pcap.pcap",
         "true_labels_path": "~/knad/SSDP Flood/ssdp_flood_TL.csv"
     },
-    "ssl_renegotation": {
+    "ssl_renegotiation": {
         "pcap_path": "~/knad/SSL Renegotiation/SSL_Renegotiation_pcap.pcap",
         "true_labels_path": "~/knad/SSL Renegotiation/ssl_renegotiation_TL.csv"
     },
@@ -46,6 +46,13 @@ ATTACKS = {
 # we follow the flowID format used in Kitsune: src_ip, src_port, dst_ip, dst_port
 def get_flow_id(pkt):
 
+    src_ip = None
+    dst_ip = None
+    src_port = 0
+    dst_port = 0
+    
+    # IPv4
+
     if IP in pkt:
         src_ip = pkt[IP].src
         dst_ip = pkt[IP].dst
@@ -59,16 +66,16 @@ def get_flow_id(pkt):
         dst_ip = ""
 
     if TCP in pkt:
-        src_proto = str(pkt[TCP].sport)
-        dst_proto = str(pkt[TCP].dport)
+        src_proto = int(pkt[TCP].sport)
+        dst_proto = int(pkt[TCP].dport)
 
     elif UDP in pkt:
-        src_proto = str(pkt[UDP].sport)
-        dst_proto = str(pkt[UDP].dport)
+        src_proto = int(pkt[UDP].sport)
+        dst_proto = int(pkt[UDP].dport)
 
     else:
-        src_proto = ""
-        dst_proto = ""
+        src_proto = 0
+        dst_proto = 0
 
     try:
         src_mac = pkt.src
@@ -77,7 +84,7 @@ def get_flow_id(pkt):
     except AttributeError:
         return None
 
-    if src_proto == "":
+    if src_proto == 0:
 
         # ARP
         if ARP in pkt:
@@ -94,8 +101,7 @@ def get_flow_id(pkt):
 
         # No IP and no known higher-level protocol:
         # MAC addresses as in Kitsune
-        elif src_ip + src_proto + dst_ip + dst_proto == "":
-
+        else:
             src_ip = src_mac
             dst_ip = dst_mac
 

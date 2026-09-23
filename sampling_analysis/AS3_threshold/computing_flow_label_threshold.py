@@ -25,8 +25,8 @@ ATTACKS = {
     "ssdp_flood": {
         "flow_labels_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/ssdp_flood_flow_labels.csv"
     },
-    "ssl_renegotation": {
-        "flow_labels_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/ssl_renegotation_flow_labels.csv"
+    "ssl_renegotiation": {
+        "flow_labels_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/ssl_renegotiation_flow_labels.csv"
     },
     "syn_dos": {
         "flow_labels_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/syn_dos_flow_labels.csv"
@@ -240,7 +240,7 @@ def create_flow_labels_hamming_distance(a):
 
     flow_labels["hamming_distance"] = per_packet_distance
 
-    output_path = f"~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/{a}_flow_labels_hamming.csv"
+    output_path = f"~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/{a}_flow_labels_hamming.csv"
     print(f"Writing flow labels with Hamming distance to {output_path}")
     flow_labels.to_csv(str(Path(output_path).expanduser()), index=False)
 
