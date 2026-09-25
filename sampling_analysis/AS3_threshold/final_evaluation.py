@@ -104,7 +104,7 @@ def compute_balanced_accuracy(a):
     #plot_results(a, f"{a} per-packet", thresholds, precision, recall, f1, accuracy, balanced_accuracy, fpr)
     #plot_results(a, f"{a} per-flow", thresholds, precision_flow, recall_flow, f1_flow, accuracy_flow, balanced_accuracy_flow, fpr_flow)
     
-    harmonic_ba = np.divide(2*balanced_accuracy*balanced_accuracy_flow, balanced_accuracy + balanced_accuracy_flow, out=np.zeros_like(balanced_accuracy, balanced_accuracy_flow), where=(balanced_accuracy + balanced_accuracy_flow) != 0)
+    harmonic_ba = np.divide(2*balanced_accuracy*balanced_accuracy_flow, balanced_accuracy + balanced_accuracy_flow, out=np.zeros_like(balanced_accuracy, dtype= float), where=(balanced_accuracy + balanced_accuracy_flow) != 0)
     # appending the metrics into csv
 
     th_res["precision"] = np.round(precision,4)
@@ -121,6 +121,7 @@ def compute_balanced_accuracy(a):
     th_res["balanced_accuracy_flow"] = np.round(balanced_accuracy_flow,4)
     th_res["fpr_flow"] = np.round(fpr_flow,4)
 
+    th_res["harmonic_balanced_accuracy"] = np.round(harmonic_ba,4)
     output_path = f"~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/balanced_accuracy/{a}_th_metrics.csv"
     print(f"Writing final evaluations to {output_path}")
     th_res.to_csv(str(Path(output_path).expanduser()), index=False)
