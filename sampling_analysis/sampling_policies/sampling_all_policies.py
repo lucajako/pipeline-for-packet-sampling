@@ -156,7 +156,7 @@ def compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pk
         if sampled:
 
             flow_sampled_memory[flow] = (flow_sampled_memory.get(flow, 0) + 1)
-            list_of_pkt_sampled.append((i,flow,prediction))
+            list_of_pkt_sampled.append([ int(i), flow, int(prediction) ])
 
     dict_tl_flow = {
         fi: int(label) for fi, label in tl_flow
@@ -289,17 +289,12 @@ def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warm
 # collecting for each policies, each iteration, each sampling probability
 # list of packets sent to inference + per-pkt and per-flow FN, FP, TN, TP
 # PAY ATTENTION: every input numpy array has to be copied by this function (a.k.a the caller) 
-def benchmark(attack_name,
-    predictions,flow_ids,tl_pkt,tl_flow,rates=None,iterations=2,
-    destination_folder=None,
-    training_packets=55000,
-    warmup_pkts=100,
-    tau_H=0.175,
-    benign_prob_div=10.0
+def benchmark(attack_name, predictions, flow_ids, tl_pkt, tl_flow, destination_folder,
+    iterations=10,
+    warmup_pkts=100, tau_H=0.175, benign_prob_div=10.0
 ):
     
-    if rates is None:
-        rates = [0.0000025, 0.000005, 0.00001, 0.000025, 0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]
+    rates = [0.0000025, 0.000005, 0.00001, 0.000025, 0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]
 
     packet_bits, valid_bit_mask, invalid_flow_details = build_packet_bits_from_flowids(flow_ids.copy())
     print(f"Valid FlowIDs for Hamming: {int(valid_bit_mask.sum())} / {len(flow_ids)}")
@@ -307,10 +302,10 @@ def benchmark(attack_name,
     if invalid_flow_details:
         print("First 10 invalid FlowIDs:")
         for row_index, flow_id, reason in invalid_flow_details[:10]:
-            print(f"  idx={row_index} flowID={flow_id} reason={reason}")
+            print(f" idx={row_index} flowID={flow_id} reason={reason}")
 
-    csv_metrics_path = destination_folder + f"{attack_name}_metrics_it_{iterations}.csv"
-    csv_list_pkts_path = destination_folder + f"{attack_name}_list_pkts_it_{iterations}.csv"
+    csv_metrics_path = destination_folder + f"/{attack_name}_metrics_it_{iterations}.csv"
+    csv_list_pkts_path = destination_folder + f"/{attack_name}_list_pkts_it_{iterations}.csv"
 
     csv_metrics = []
     csv_list_pkts = []
@@ -318,7 +313,7 @@ def benchmark(attack_name,
     print("\n\033[1;97mArchitecture Benchmarks 🏛️\033[0m")
     print("\033[90mStarting the benchmarking procedure...\033[0m")
 
-    for rate in enumerate(rates):
+    for rate in rates:
 
         print(f"Sampling Rate: {rate}")
 
@@ -332,9 +327,7 @@ def benchmark(attack_name,
 
             as3_out = as3(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
                 packet_bits.copy(), valid_bit_mask.copy(),
-                warmup_malicious_target=warmup_pkts,
-                hamming_threshold=tau_H,
-                benign_probability_divisor=benign_prob_div,
+                warmup_pkts, tau_H, benign_prob_div
                 )
 
             csv_metrics.append({
@@ -386,6 +379,7 @@ def benchmark(attack_name,
             # to retrieve the lists
             # sampled_packets = json.loads(row["ns_list_of_pkt_sampled"])
 
+    print("Writing the metrics...")
     with open(csv_metrics_path, "w", newline="") as csvfile:
 
         fieldnames = list(csv_metrics[0].keys())
@@ -403,62 +397,3 @@ def benchmark(attack_name,
         writer.writerows(csv_list_pkts)
 
     return
-
-    '''
-    inverse_rates = [1 / rate for rate in rates]
-    avg_sampled_pkt_hybrid = float(np.mean(hybrid_tot_num_sampled_pkg))
-    avg_sampled_pkt_wasp = float(np.mean(wasp_tot_num_sampled_pkg))
-    avg_sampled_pkt_naive = float(np.mean(naive_avg_num_packet_rate))
-
-    attack_name = os.path.basename(os.path.dirname(tl_path)) if tl_path else attack
-    sum_hybrid = list(map(sum, zip(*hybrid_flow_avg_num_packet_rate.values()))) if hybrid_flow_avg_num_packet_rate else [0.0] * len(rates)
-    sum_wasp = list(map(sum, zip(*wasp_flow_avg_num_packet_rate.values()))) if wasp_flow_avg_num_packet_rate else [0.0] * len(rates)
-
-    def plot_metric_pair(metric_name, naive_results, wasp_results, hybrid_results, ylim=(-0.05, 1.05), use_ylim=True):
-        def style_common(ylabel):
-            #plot.title(f"{attack_name}", fontsize=26)
-            #plot.suptitle(
-            #    f"Hybrid APS: {avg_sampled_pkt_hybrid:.2f} | Wasp APS: {avg_sampled_pkt_wasp:.2f} | Naive APS: {avg_sampled_pkt_naive:.2f}",
-            #    fontsize=14,
-            #)
-            plot.ylabel(ylabel, fontweight="semibold", labelpad=10, fontsize=24)
-            plot.grid(True, alpha=0.3, linestyle=":", color="gray")
-            plot.legend(framealpha=1, facecolor="white", edgecolor="lightgray", fontsize=14)
-            if use_ylim:
-                plot.ylim(ylim[0], ylim[1])
-            plot.tight_layout()
-
-        plot.figure(figsize=(10, 6))
-        plot.rcParams.update({"font.size": 22})
-        plot.plot(inverse_rates, naive_results, marker="o", linestyle=":", linewidth=2, color="#0B84FF", label="Naive")
-        plot.plot(inverse_rates, wasp_results, marker="s", linestyle="-", linewidth=2, color="#FF375F", label="WASP")
-        plot.plot(inverse_rates, hybrid_results, marker="^", linestyle="-", linewidth=2, color="#34C759", label="AS3")
-        plot.xlabel("1/R", fontweight="semibold", labelpad=10, fontsize=24)
-        plot.xscale("log")
-        style_common(metric_name)
-        plot.savefig(os.path.join(plots_folder, f"{attack.lower()}_{metric_name.replace(' ', '').lower()}.pdf"))
-        plot.close()
-
-        plot.figure(figsize=(10, 6))
-        plot.rcParams.update({"font.size": 22})
-        plot.plot(naive_avg_num_packet_rate, naive_results, marker="o", linestyle="-", linewidth=2, color="#0B84FF", label="Naive")
-        plot.plot(sum_wasp, wasp_results, marker="s", linestyle="-", linewidth=2, color="#FF375F", label="WASP")
-        plot.plot(sum_hybrid, hybrid_results, marker="^", linestyle="-", linewidth=2, color="#34C759", label="AS3")
-        plot.xlabel("Number of packets sampled", fontweight="semibold", labelpad=10, fontsize=24)
-        plot.xscale("log")
-        style_common(metric_name)
-        plot.savefig(os.path.join(plots_folder, f"{attack.lower()}_{metric_name.replace(' ', '').lower()}_pktnumber.pdf"))
-        plot.close()
-
-    #plot_metric_pair("Recall", naive_recall_results, wasp_recall_results, hybrid_recall_results)
-    #plot_metric_pair("Precision", naive_precision_results, wasp_precision_results, hybrid_precision_results)
-    plot_metric_pair("F1 Score", naive_f1_results, wasp_f1_results, hybrid_f1_results)
-    #plot_metric_pair("Accuracy", naive_accuracy_results, wasp_accuracy_results, hybrid_accuracy_results)
-    #plot_metric_pair("True Positives", naive_tp_results, wasp_tp_results, hybrid_tp_results, use_ylim=False)
-    #plot_metric_pair("False Positives", naive_fp_results, wasp_fp_results, hybrid_fp_results, use_ylim=False)
-    #plot_metric_pair("False Negatives", naive_fn_results, wasp_fn_results, hybrid_fn_results, use_ylim=False)
-    #plot_metric_pair("True Negatives", naive_tn_results, wasp_tn_results, hybrid_tn_results, use_ylim=False)
-
-    print(f"\033[90mSaving the collected metrics to {destination_folder}...\033[0m")
-    print("\033[1;92mDone\033[0m\n")
-    '''

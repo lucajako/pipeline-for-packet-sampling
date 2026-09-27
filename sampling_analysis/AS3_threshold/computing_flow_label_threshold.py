@@ -146,54 +146,6 @@ def build_packet_bits_from_flowids(flow_idss):
     
     return packet_bits, valid_mask, invalid_details
 
-'''
-def create_flow_labels_hamming_distance(a):
-
-    flow_labels_path = ATTACKS[a]["flow_labels_path"]
-    flow_labels = pd.read_csv(str(Path(flow_labels_path).expanduser()))
-
-    flow_ids = flow_labels['flow_id']
-    labels = flow_labels['label']
-
-    # we can now compute the threshold for the flow labels of this attack
-
-    packet_bits, valid_mask, invalid_details = build_packet_bits_from_flowids(flow_ids)
-
-    malicious_bit_counts = np.zeros(packet_bits.shape[1], dtype=np.int64)
-    malicious_valid_seen = 0
-    per_packet_distance = np.full(len(flow_ids), np.nan, dtype=np.float64)
-    warmup_malicious_target = 100
-
-    for i in range(len(flow_ids)):
-
-        if i < 55000:
-            continue
-
-        if not valid_mask[i]:
-            continue
-
-        if malicious_valid_seen < warmup_malicious_target:
-
-            if labels[i] == 1:
-
-                malicious_valid_seen += 1
-                current_packet_bits = packet_bits[i]
-                malicious_bit_counts += current_packet_bits
-
-            if malicious_valid_seen == warmup_malicious_target:
-                malicious_prototype = (malicious_bit_counts >= (malicious_valid_seen / 2.0)).astype(np.uint8)
-
-        else:
-
-            hamming_distance = np.mean(packet_bits[i] != malicious_prototype)
-            per_packet_distance[i] = hamming_distance
-
-    #now we can fuse the per_packet_distance with the flow_labels dataframe and save it to a new csv file
-    flow_labels['per_packet_distance'] = per_packet_distance
-    output_path = flow_labels_path + f"{a}_flow_labels_with_distance.csv"
-    flow_labels.to_csv(str(output_path), index=False)
-'''
-
 def create_flow_labels_hamming_distance(a):
 
     print(f"Reading the flow_labels.csv for attack {a}")
