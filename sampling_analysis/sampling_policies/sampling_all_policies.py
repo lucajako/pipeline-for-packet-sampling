@@ -289,7 +289,7 @@ def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warm
 # collecting for each policies, each iteration, each sampling probability
 # list of packets sent to inference + per-pkt and per-flow FN, FP, TN, TP
 # PAY ATTENTION: every input numpy array has to be copied by this function (a.k.a the caller) 
-def benchmark(
+def benchmark(attack_name,
     predictions,flow_ids,tl_pkt,tl_flow,rates=None,iterations=2,
     destination_folder=None,
     training_packets=55000,
@@ -309,19 +309,8 @@ def benchmark(
         for row_index, flow_id, reason in invalid_flow_details[:10]:
             print(f"  idx={row_index} flowID={flow_id} reason={reason}")
 
-    output_path = "~/pipeline-for-packet-sampling/sampling_analysis/sampling_policies/results"
-    if destination_folder is None:
-        destination_folder = str(Path(output_path).expanduser())
-    os.makedirs(destination_folder, exist_ok=True)
-
-    plots_folder = str(Path(output_path).expanduser()) + "/plots"
-    metrics_folder = str(Path(output_path).expanduser()) + "/metrics"
-    os.makedirs(plots_folder, exist_ok=True)
-    os.makedirs(metrics_folder, exist_ok=True)
-
-    attack = input("\033[97mAttack : \033[0m").lower()
-    csv_metrics_path = os.path.join(metrics_folder, f"{attack}_metrics.csv")
-    csv_list_pkts_path = os.path.join(metrics_folder, f"{attack}_list_pkts.csv")
+    csv_metrics_path = destination_folder + f"{attack_name}_metrics_it_{iterations}.csv"
+    csv_list_pkts_path = destination_folder + f"{attack_name}_list_pkts_it_{iterations}.csv"
 
     csv_metrics = []
     csv_list_pkts = []
@@ -342,7 +331,7 @@ def benchmark(
             fs_out = fs(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy())
 
             as3_out = as3(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
-                packet_bits.copy(),valid_bit_mask.copy(),
+                packet_bits.copy(), valid_bit_mask.copy(),
                 warmup_malicious_target=warmup_pkts,
                 hamming_threshold=tau_H,
                 benign_probability_divisor=benign_prob_div,

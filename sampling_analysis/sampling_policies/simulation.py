@@ -1,19 +1,73 @@
 # MODULES
 import os
+from pathlib import Path
 import time
 import numpy as np
 import pandas as pd
 from kitsune_framework.Kitsune.Kitsune import Kitsune
 from sampling_all_policies import benchmark
 from rich.progress import Progress, TimeElapsedColumn, BarColumn, TextColumn
-from kitsune_framework.Kitsune.ANN.KitNET import KitNET
+from kitsune_framework.ANN.KitNET import KitNET
 from kitsune_framework.Kitsune.FeatureExtractor import *
 
+ATTACKS = {
+    "active_wiretap": {
+        "pcap": "~/knad_final/active_wiretap/active_wiretap.pcapng",
+        "per-packet_tl": "~/knad_final/active_wiretap/active_wiretap_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/active_wiretap/active_wiretap_per_flow_TL.csv",
+        "prediction": "~/knad_final/active_wiretap/active_wiretap_predictions_noroot.csv",
+    },
+    "arp_mitm": {
+        "pcap": "~/knad_final/arp_mitm/arp_mitm.pcapng",
+        "per-packet_tl": "~/knad_final/arp_mitm/arp_mitm_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/arp_mitm/arp_mitm_per_flow_TL.csv",
+        "prediction": "~/knad_final/arp_mitm/arp_mitm_predictions_noroot.csv",
+    },
+    "fuzzing": {
+        "pcap": "~/knad_final/fuzzing/fuzzing.pcapng",
+        "per-packet_tl": "~/knad_final/fuzzing/fuzzing_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/fuzzing/fuzzing_per_flow_TL.csv",
+        "prediction": "~/knad_final/fuzzing/fuzzing_predictions_noroot.csv",
+    },
+    "mirai_botnet": {
+        "pcap": "~/knad_final/mirai_botnet/mirai_botnet_no_cdp.pcap",
+        "per-packet_tl": "~/knad_final/mirai_botnet/mirai_botnet_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/mirai_botnet/mirai_botnet_per_flow_TL.csv",
+        "prediction": "~/knad_final/mirai_botnet/mirai_botnet_predictions_noroot.csv",
+    },
+    "os_scan": {
+        "pcap": "~/knad_final/os_scan/os_scan.pcapng",
+        "per-packet_tl": "~/knad_final/os_scan/os_scan_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/os_scan/os_scan_per_flow_TL.csv",
+        "prediction": "~/knad_final/os_scan/os_scan_predictions_noroot.csv",
+    },
+    "ssdp_flood": {
+        "pcap": "~/knad_final/ssdp_flood/ssdp_flood.pcap",
+        "per-packet_tl": "~/knad_final/ssdp_flood/ssdp_flood_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/ssdp_flood/ssdp_flood_per_flow_TL.csv",
+        "prediction": "~/knad_final/ssdp_flood/ssdp_flood_predictions_noroot.csv",
+    },
+    "ssl_renegotiation": {
+        "pcap": "~/knad_final/ssl_renegotiation/ssl_renegotiation.pcap",
+        "per-packet_tl": "~/knad_final/ssl_renegotiation/ssl_renegotiation_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/ssl_renegotiation/ssl_renegotiation_per_flow_TL.csv",
+        "prediction": "~/knad_final/ssl_renegotiation/ssl_renegotiation_predictions_noroot.csv",
+    },
+    "syn_dos": {
+        "pcap": "~/knad_final/syn_dos/syn_dos.pcap",
+        "per-packet_tl": "~/knad_final/syn_dos/syn_dos_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/syn_dos/syn_dos_per_flow_TL.csv",
+        "prediction": "~/knad_final/syn_dos/syn_dos_predictions_noroot.csv",
+    },
+    "video_injection": {
+        "pcap": "~/knad_final/video_injection/video_injection.pcapng",
+        "per-packet_tl": "~/knad_final/video_injection/video_injection_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/video_injection/video_injection_per_flow_TL.csv",
+        "prediction": "~/knad_final/video_injection/video_injection_predictions_noroot.csv",
+    }
+}
+
 # PARAMETERS
-# Gets the folder where the script is located
-script_dir = os.path.dirname(os.path.abspath(__file__))
-# Resource directory for pcap and csv files
-resource_dir = os.path.join(script_dir, "Resources")
 # Limits to the number of packets to process [ useless tho... ]
 packet_limit = np.inf
 # KitNET settings
@@ -103,18 +157,16 @@ def load_predictions(true_labels):
         exit()
     
 # Builds and runs the original version of Kitsune based on KitNET
-def run_kitsune():
+def run_kitsune(attack_name):
     global features
     # PARAMETERS
     current_packet = 0
     predicted_labels = []
-    true_labels, tl_path = load_TL()
-    # Loads a .pcap file
-    pcap_path = input("\nPackets [\033[90m .pcap path \033[0m] : ")
+    
     try:
         # Runs Kitsune
         print("\n\033[1;97mKitNET 🦊\033[0m")
-        extractor = FE(pcap_path, packet_limit)
+        extractor = FE(str(Path(ATTACKS[attack_name]["pcap"]).expanduser()), packet_limit)
         kitnet = KitNET(extractor.get_num_features(), max_AutoEncoders, FM_grace, AD_grace, 0.1, 0.75)
         kitsune = Kitsune(extractor, kitnet)
         start = time.time()
@@ -164,14 +216,8 @@ def run_kitsune():
 
         stop = time.time()
         print(f"\033[90mElapsed time : {(stop - start) / 60:.6f} minutes\033[0m")
-        print(f"\033[90mKitNET has made {len(predicted_labels)} predictions for {len(true_labels)} true labels\033[0m")
         # Saves the predicted labels in an external .csv file for further processing
-        pcap_filename = os.path.basename(pcap_path)
-        pcap_name_without_ext = pcap_filename.replace('.pcap', '')
-        # Save to the same directory as the true labels file
-        tl_directory = os.path.dirname(tl_path)
-        csv_filename = f"{pcap_name_without_ext}_predictions.csv"
-        csv_path = os.path.join(tl_directory, csv_filename)
+        csv_path = str(Path(f"~/knad_final/{attack_name}/{attack_name}_predictions_noroot.csv").expanduser())
         print(f"\033[90mSaving predicted labels to {csv_path}\033[0m")
         pd.DataFrame(predicted_labels, columns=['KitNET Predictions', 'FlowIDs']).to_csv(csv_path, index=False)
         print("\033[1;92mDone\033[0m\n")
@@ -187,33 +233,34 @@ if __name__ == "__main__":
     # Menu
     while True:
         print("\033[97m1. Run KitNET [ \033[90mSingle .pcap file\033[97m ]\033[0m")
-        print("\033[97m2. Run KitNET [ \033[90mSplit .pcap execution\033[97m ]\033[0m")
-        print("\033[97m3. Architecture Benchmarks\033[0m")
-        print("\033[97m4. Quit\033[0m")
-        user_choice = input("\n\033[97mInsert your choice [ \033[90m1 • 4\033[97m ] : \033[0m")
+        print("\033[97m2. Architecture Benchmarks\033[0m")
+        print("\033[97m3. Quit\033[0m")
+        user_choice = input("\n\033[97mInsert your choice [ \033[90m1 • 3\033[97m ] : \033[0m")
 
         # Validates the user input
-        if user_choice not in ["1", "3", "4"]:
+        if user_choice not in ["1", "2", "3"]:
             print(f"\033[1;91mError 🔥\n\033[0;90mInvalid choice. Enter a valid number in the range\n\033[0m")
             continue
-        
+
+        attack_name = input("Which attack you want to test? ").lower()
+
         # Runs the original version of Kitsune based on KitNET and saves the predicted labels in an external .csv file for further processing
-        if user_choice == "1":
-            run_kitsune()
+        if user_choice == "1":    
+            run_kitsune(attack_name)
 
         # Compares the performance of our experimental architectures [ Sampling and Wasp Detection ]
-        elif user_choice == "3":
+        elif user_choice == "2":
             # Loads the true labels
-            tl_pkt, tl_path = load_TL()
+            tl_pkt, tl_path = load_TL(attack_name)
             # Loads the true labels per-flow
-            tl_flow = load_TL_flow()
-            # Loads the predictions generated by KitNET
+            tl_flow = load_TL_flow(attack_name)
+            # Loads the predictions generated by KitNET and the per-packet flow ids
             predictions, flowIDs = load_predictions(tl_pkt)
             # Use the same directory as the true labels file for benchmark output
-            destination_folder = os.path.dirname(tl_path)
-            benchmark(predictions, flowIDs, tl_pkt, tl_flow, rates=None, destination_folder=None, training_packets=FM_grace + AD_grace)
+            destination_folder = str(Path(f"~/knad_final/{attack_name}/").expanduser())
+            benchmark(attack_name, predictions, flowIDs, tl_pkt, tl_flow, rates=None, destination_folder=None, training_packets=FM_grace + AD_grace)
 
         # Quits the program
-        elif user_choice == "4":
+        elif user_choice == "3":
             print("\033[90mQuitting...\n\033[0m")
             exit()
