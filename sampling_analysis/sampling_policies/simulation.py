@@ -203,7 +203,7 @@ if __name__ == "__main__":
             # Use the same directory as the true labels file for benchmark output
             destination_folder = str(Path(f"~/knad_final/{attack_name}").expanduser())
             print("Calling benchmark...")
-            benchmark(attack_name, predictions, flow_ids[(FM_grace + AD_grace):], tl_pkt[(FM_grace + AD_grace):], tl_flow, destination_folder)
+            benchmark(attack_name, predictions, flow_ids[(FM_grace + AD_grace):], tl_pkt[(FM_grace + AD_grace):], tl_flow, destination_folder, ebpf=False)
 
         # Quits the program
         elif user_choice == "3":

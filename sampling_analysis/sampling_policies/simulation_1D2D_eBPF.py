@@ -1,19 +1,73 @@
 # MODULES
 import os
+from pathlib import Path
 import time
 import numpy as np
 import pandas as pd
-from Kitsune_1D2D_eBPF.Kitsune import Kitsune
-from ResearchTools import sampling_all_policies
+from ebpf_features.Kitsune_1D2D_eBPF.Kitsune import Kitsune
+from sampling_all_policies import benchmark
 from rich.progress import Progress, TimeElapsedColumn, BarColumn, TextColumn
-from ANN_1D2D_eBPF.KitNET import KitNET
-from Kitsune_1D2D_eBPF.FeatureExtractor_eBPF import *
+from ebpf_features.ANN_1D2D_eBPF.KitNET import KitNET
+from ebpf_features.Kitsune_1D2D_eBPF.FeatureExtractor_eBPF import *
+
+ATTACKS = {
+    "active_wiretap": {
+        "ebpf_features": "~/knad_final/active_wiretap/active_wiretap_1D2D.csv",
+        "per-packet_tl": "~/knad_final/active_wiretap/active_wiretap_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/active_wiretap/active_wiretap_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/active_wiretap/active_wiretap_predictions_noroot_ebpf.csv",
+    },
+    "arp_mitm": {
+        "ebpf_features": "~/knad_final/arp_mitm/arp_mitm_1D2D.csv",
+        "per-packet_tl": "~/knad_final/arp_mitm/arp_mitm_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/arp_mitm/arp_mitm_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/arp_mitm/arp_mitm_predictions_noroot_ebpf.csv",
+    },
+    "fuzzing": {
+        "ebpf_features": "~/knad_final/fuzzing/fuzzing_1D2D.csv",
+        "per-packet_tl": "~/knad_final/fuzzing/fuzzing_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/fuzzing/fuzzing_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/fuzzing/fuzzing_predictions_noroot_ebpf.csv",
+    },
+    "mirai_botnet": {
+        "ebpf_features": "~/knad_final/mirai_botnet/mirai_botnet_1D2D.csv",
+        "per-packet_tl": "~/knad_final/mirai_botnet/mirai_botnet_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/mirai_botnet/mirai_botnet_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/mirai_botnet/mirai_botnet_predictions_noroot_ebpf.csv",
+    },
+    "os_scan": {
+        "ebpf_features": "~/knad_final/os_scan/os_scan_1D2D.csv",
+        "per-packet_tl": "~/knad_final/os_scan/os_scan_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/os_scan/os_scan_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/os_scan/os_scan_predictions_noroot_ebpf.csv",
+    },
+    "ssdp_flood": {
+        "ebpf_features": "~/knad_final/ssdp_flood/ssdp_flood_1D2D.csv",
+        "per-packet_tl": "~/knad_final/ssdp_flood/ssdp_flood_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/ssdp_flood/ssdp_flood_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/ssdp_flood/ssdp_flood_predictions_noroot_ebpf.csv",
+    },
+    "ssl_renegotiation": {
+        "ebpf_features": "~/knad_final/ssl_renegotiation/ssl_renegotiation_1D2D.csv",
+        "per-packet_tl": "~/knad_final/ssl_renegotiation/ssl_renegotiation_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/ssl_renegotiation/ssl_renegotiation_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/ssl_renegotiation/ssl_renegotiation_predictions_noroot_ebpf.csv",
+    },
+    "syn_dos": {
+        "ebpf_features": "~/knad_final/syn_dos/syn_dos_1D2D.csv",
+        "per-packet_tl": "~/knad_final/syn_dos/syn_dos_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/syn_dos/syn_dos_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/syn_dos/syn_dos_predictions_noroot_ebpf.csv",
+    },
+    "video_injection": {
+        "ebpf_features": "~/knad_final/video_injection/video_injection_1D2D.csv",
+        "per-packet_tl": "~/knad_final/video_injection/video_injection_flow_labels.csv",
+        "per-flow_tl": "~/knad_final/video_injection/video_injection_per_flow_TL.csv",
+        "prediction_ebpf": "~/knad_final/video_injection/video_injection_predictions_noroot_ebpf.csv",
+    }
+}
 
 # PARAMETERS
-# Gets the folder where the script is located
-script_dir = os.path.dirname(os.path.abspath(__file__))
-# Resource directory for pcap and csv files
-resource_dir = os.path.join(script_dir, "Resources")
 # Limits to the number of packets to process [ useless tho... ]
 packet_limit = np.inf
 # KitNET settings
@@ -38,69 +92,17 @@ custom_columns = [
     TextColumn("[white]{task.percentage:>3.0f}%"),
 ]
 
-# Loads the TL from a .csv file [ remember to prepare the dataset with the research tools! ]
-def load_TL():
-    # Retrieves the .csv file path
-    TL_path = input("\nTrue labels [\033[90m .csv path \033[0m] : ")
-    print("\033[90mLoading the true labels...\033[0m")
-    try:
-        # Loads the true labels from the first column of the .csv file
-        dataframe = pd.read_csv(TL_path, header=0)
-        TL = np.array(dataframe.iloc[:, 0])
-
-        # QUESTION : ask the user if the first [ FM_grace + AD_grace ] rows of the true labels should be skipped
-        skip_grace = input("Does the .csv file include labels for the packets used in training? [\033[90m y • n \033[0m] : ").strip().lower()
-        if skip_grace == 'y' or skip_grace == 'yes':
-            # Removes the training packets labels
-            TL = TL[(FM_grace + AD_grace):]
-            print(f"\033[90mSkipping the first {FM_grace + AD_grace} rows...\033[0m")
-        print(f"\033[90mLoaded {len(TL)} true labels\033[0m")
-        print("\033[1;92mDone\033[0m")
-        return TL, TL_path
-    except Exception as error:
-        print(f"\033[1;91mError 🔥\n\033[0;90m{str(error)}\n\033[0m")
-        exit()
-
-# Loads the predictions from a .csv file
-def load_predictions(true_labels):
-    try:
-        # Loads the predictions 
-        predictions_path = input("\nPredictions [\033[90m .csv path \033[0m] : ") 
-        predictions_df = pd.read_csv(predictions_path)
-        # Verifies that the 'KitNET Predictions' column exists in the dataframe
-        if 'KitNET Predictions' not in predictions_df.columns:
-            print(f"\033[1;91mError 🔥\n\033[0;90mPredictions not found. Provide the required information\n\033[0m")
-            exit()
-        predictions = np.array(predictions_df['KitNET Predictions'])
-        # Loads the flowIDs if required
-        if 'FlowIDs' not in predictions_df.columns:
-            print(f"\033[1;91mError 🔥\n\033[0;90mFlowIDs not found! Provide the required information\n\033[0m")
-            exit()
-        flowIDs = np.array(predictions_df['FlowIDs'])
-        print("\033[90mLoading predictions...\033[0m")
-        print(f"\033[90mLoaded {len(predictions)} predictions\033[0m")
-        print("\033[1;92mDone\033[0m\n")
-        if len(predictions) != len(true_labels):
-            print(f"\033[1;93mWarning ⚠️\n\033[0;90mThe number of predictions does not match the number of true labels\n\033[0m")
-        return predictions, flowIDs
-    
-    except Exception as error:
-        print(f"\033[1;91mError 🔥\n\033[0;90m{str(error)}\n\033[0m")
-        exit()
-    
 # Builds and runs the original version of Kitsune based on KitNET
-def run_kitsune():
+def run_kitsune(attack_name):
     global features
     # PARAMETERS
     current_packet = 0
     predicted_labels = []
-    true_labels, tl_path = load_TL()
-    # Loads a .pcap file
-    csv_file_path = input("\nFeatures eBPF [\033[90m .csv path \033[0m] : ")
+    
     try:
-        # Runs Kitsune
+        # Runs Kitsune 
         print("\n\033[1;97mKitNET 🦊\033[0m")
-        extractor = FE(csv_file_path, packet_limit)
+        extractor = FE(str(Path(ATTACKS[attack_name]["ebpf_features"]).expanduser()), packet_limit)
         kitnet = KitNET(extractor.get_num_features(), max_AutoEncoders, FM_grace, AD_grace, 0.1, 0.75)
         kitsune = Kitsune(extractor, kitnet)
         start = time.time()
@@ -144,23 +146,17 @@ def run_kitsune():
                     if rmse >= kitsune.AnomDetector.threshold:
                         # Stores the prediction and the flowID of the packet as a tuple
                         # [ Malicious ]
-                        predicted_labels.append((1, flowID, rmse, kitsune.AnomDetector.threshold))
+                        predicted_labels.append((1, flowID))
                     else:
                         # [ Benign ]
-                        predicted_labels.append((0, flowID, rmse, kitsune.AnomDetector.threshold))
+                        predicted_labels.append((0, flowID))
 
         stop = time.time()
         print(f"\033[90mElapsed time : {(stop - start) / 60:.6f} minutes\033[0m")
-        print(f"\033[90mKitNET has made {len(predicted_labels)} predictions for {len(true_labels)} true labels\033[0m")
         # Saves the predicted labels in an external .csv file for further processing
-        csv_file_filename = os.path.basename(csv_file_path)
-        csv_file_name_without_ext = csv_file_filename.replace('.csv', '')
-        # Save to the same directory as the true labels file
-        tl_directory = os.path.dirname(tl_path)
-        csv_filename = f"{csv_file_name_without_ext}_predictions_ebpf.csv"
-        csv_path = os.path.join(tl_directory, csv_filename)
+        csv_path =  str(Path(f"~/knad_final/{attack_name}/{attack_name}_predictions_noroot_ebpf.csv").expanduser())
         print(f"\033[90mSaving predicted labels to {csv_path}\033[0m")
-        pd.DataFrame(predicted_labels, columns=['KitNET Predictions', 'FlowIDs', 'RMSE', 'Threshold']).to_csv(csv_path, index=False)
+        pd.DataFrame(predicted_labels, columns=['KitNET Predictions', 'FlowIDs']).to_csv(csv_path, index=False)
         print("\033[1;92mDone\033[0m\n")
 
     except Exception as error:
@@ -174,30 +170,43 @@ if __name__ == "__main__":
     # Menu
     while True:
         print("\033[97m1. Run KitNET [ \033[90mReading the eBPF from a .csv file\033[97m ]\033[0m")
-        print("\033[97m3. Architecture Benchmarks\033[0m")
-        print("\033[97m4. Quit\033[0m")
-        user_choice = input("\n\033[97mInsert your choice [ \033[90m1 • 4\033[97m ] : \033[0m")
+        print("\033[97m2. Architecture Benchmarks\033[0m")
+        print("\033[97m3. Quit\033[0m")
+        user_choice = input("\n\033[97mInsert your choice [ \033[90m1 • 3\033[97m ] : \033[0m")
 
         # Validates the user input
-        if user_choice not in ["1", "3", "4"]:
+        if user_choice not in ["1", "2", "3"]:
             print(f"\033[1;91mError 🔥\n\033[0;90mInvalid choice. Enter a valid number in the range\n\033[0m")
             continue
-        
+
+        attack_name = input("Which attack you want to test? ").lower()
+
         # Runs the original version of Kitsune based on KitNET and saves the predicted labels in an external .csv file for further processing
         if user_choice == "1":
-            run_kitsune()
+            run_kitsune(attack_name)
 
         # Compares the performance of our experimental architectures [ Sampling and Wasp Detection ]
-        elif user_choice == "3":
-            # Loads the true labels
-            true_labels, tl_path = load_TL()
-            # Loads the predictions generated by KitNET
-            predictions, flowIDs = load_predictions(true_labels)
+        elif user_choice == "2":
+
+            # Loads per-packet groundtruth
+            tl_pkt_df = pd.read_csv(str(Path(ATTACKS[attack_name]["per-packet_tl"]).expanduser()))
+            tl_pkt = np.array(tl_pkt_df["label"])
+            flow_ids = np.array(tl_pkt_df["flow_id"])
+
+            # Loads per-flow groundtruth
+            tl_flow_df = pd.read_csv(str(Path(ATTACKS[attack_name]["per-flow_tl"]).expanduser()))
+            tl_flow = np.array(tl_flow_df)
+
+            # Loads predictions and flow ids
+            predictions_df = pd.read_csv(str(Path(ATTACKS[attack_name]["prediction_ebpf"]).expanduser()))
+            predictions = np.array(predictions_df['KitNET Predictions'])
+
             # Use the same directory as the true labels file for benchmark output
-            destination_folder = os.path.dirname(tl_path)
-            sampling_all_policies.benchmark(predictions, flowIDs, true_labels, destination_folder=destination_folder, training_packets=FM_grace + AD_grace)
+            destination_folder = str(Path(f"~/knad_final/{attack_name}").expanduser())
+            print("Calling benchmark...")
+            benchmark(attack_name, predictions, flow_ids[(FM_grace + AD_grace):], tl_pkt[(FM_grace + AD_grace):], tl_flow, destination_folder, ebpf=True)
 
         # Quits the program
-        elif user_choice == "4":
+        elif user_choice == "3":
             print("\033[90mQuitting...\n\033[0m")
             exit()

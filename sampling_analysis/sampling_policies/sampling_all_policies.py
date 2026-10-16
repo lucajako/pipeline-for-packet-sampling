@@ -129,7 +129,7 @@ def build_packet_bits_from_flowids(flow_idss):
     
     return packet_bits, valid_mask, invalid_details
 
-def compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow):
+def compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow, as3_similarity_prob=None, uniform_prob=None):
 
     # per-packet metrics 
     tp_pkt = np.sum((pred == 1) & (tl_pkt == 1))
@@ -140,23 +140,39 @@ def compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pk
     sampled_pkt_count = int(np.count_nonzero(sampling_mask))
 
     #per-flow metrics
-    list_of_pkt_sampled = []
+    list_of_pkts = []
     flow_sampled_memory = {} # flow id as key, flow_sampled_counter as data
     flow_memory = {} # 0 if benign, 1 malicious
 
-    for i, (sampled, flow, prediction) in enumerate(
-        zip(sampling_mask,flow_ids,pred)
-    ):
+    #as3_similarity_prob and uniform_prob are only used for as3 policy
+    #to intercept how similarity drives the sampling probability for each packet.
+    if as3_similarity_prob is not None:
 
-        if flow not in flow_memory:
-            flow_memory[flow] = int(prediction)
-        elif int(prediction) == 1:
-            flow_memory[flow] = 1
-        
-        if sampled:
+        for i, (sampled, flow, prediction, sim_prob, unif_prob) in enumerate(
+            zip(sampling_mask, flow_ids, pred, as3_similarity_prob, uniform_prob)
+        ):
 
-            flow_sampled_memory[flow] = (flow_sampled_memory.get(flow, 0) + 1)
-            list_of_pkt_sampled.append([ int(i), flow, int(prediction) ])
+            if flow not in flow_memory:
+                flow_memory[flow] = int(prediction)
+            elif int(prediction) == 1:
+                flow_memory[flow] = 1
+            
+            if sampled:
+                flow_sampled_memory[flow] = (flow_sampled_memory.get(flow, 0) + 1)
+                list_of_pkts.append([ int(i), float(sim_prob), float(unif_prob)])
+    else:
+
+        for i, (sampled, flow, prediction) in enumerate(   
+                zip(sampling_mask, flow_ids, pred)
+            ):
+    
+                if flow not in flow_memory:
+                    flow_memory[flow] = int(prediction)
+                elif int(prediction) == 1:
+                    flow_memory[flow] = 1
+                
+                if sampled:
+                    flow_sampled_memory[flow] = (flow_sampled_memory.get(flow, 0) + 1)
 
     dict_tl_flow = {
         fi: int(label) for fi, label in tl_flow
@@ -184,7 +200,7 @@ def compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pk
 
     sampled_flow_count = len(flow_sampled_memory)
 
-    return tp_pkt, fp_pkt, fn_pkt, tn_pkt, sampled_pkt_count, tp_flow, fp_flow, fn_flow, tn_flow, sampled_flow_count, list_of_pkt_sampled
+    return tp_pkt, fp_pkt, fn_pkt, tn_pkt, sampled_pkt_count, tp_flow, fp_flow, fn_flow, tn_flow, sampled_flow_count, list_of_pkts
 
 '''
     Sampling policies:
@@ -224,7 +240,7 @@ def fs(pred, flow_ids, rate, tl_pkt, tl_flow):
 
     return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow)
     
-
+'''
 def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warmup_pkts, tau_H, benign_prob_div):
 
     n_packets = len(pred)
@@ -233,6 +249,8 @@ def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warm
     # firewall
     nest = set()
     sampling_mask = np.zeros(n_packets, dtype=np.int8)
+    uniform_prob = np.zeros(n_packets, dtype=np.float32)
+    as3_similarity_prob = np.zeros(n_packets, dtype=np.float32)
     flow_sample_counts = {} # needed to count packets sampled per flow
 
     # warmup variables
@@ -268,8 +286,9 @@ def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warm
                         if hamming_distance > tau_H:
                             sample_probability = p0 / benign_prob_div                        
 
-            if np.random.rand() < sample_probability:
-            
+            uniform_prob[i] = np.random.rand()
+            if uniform_prob[i] < sample_probability:
+                as3_similarity_prob[i] = sample_probability
                 flow_sample_counts[flow] = flow_sample_counts.get(flow, 0) + 1
                 sampling_mask[i] = 1
 
@@ -284,12 +303,147 @@ def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warm
                 pred[i] = 0
                 sampling_mask[i] = 0
 
-    return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow)
+    return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow, as3_similarity_prob=as3_similarity_prob, uniform_prob=uniform_prob)
+'''
+
+def as3_exp(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warmup_pkts, tau_H, alpha):
+
+    n_packets = len(pred)
+    p0 = float(rate)
+
+    # firewall
+    nest = set()
+    sampling_mask = np.zeros(n_packets, dtype=np.int8)
+    uniform_prob = np.zeros(n_packets, dtype=np.float32)
+    as3_similarity_prob = np.zeros(n_packets, dtype=np.float32)
+    flow_sample_counts = {} # needed to count packets sampled per flow
+
+    # warmup variables
+    malicious_bit_counts = np.zeros(packet_bits.shape[1], dtype=np.int64)
+    malicious_valid_seen = 0
+
+    for i in range(n_packets):
+
+        flow = flow_ids[i]
+
+        if flow in nest:
+            # firewall in action
+            pred[i] = 1
+            sampling_mask[i] = 0
+        else:
+            if malicious_valid_seen < warmup_pkts:
+                # WARM-UP PHASE:
+                # collecting first malicious packets using adaptive sampling
+                sample_probability = adaptive_probability(p0, flow_sample_counts.get(flow, 0))
+            else:
+                # SIMILARITY-based SELECTIVE PHASE:
+                # flow match first, otherwise flow hamming distance drives sampling
+                if flow_sample_counts.get(flow, 0) > 0:
+                    sample_probability = adaptive_probability(p0, flow_sample_counts.get(flow, 0))
+                else:
+                    sample_probability = p0
+
+                    if valid_bit_mask[i]:
+
+                        malicious_prototype = (malicious_bit_counts >= (malicious_valid_seen / 2)).astype(np.uint8)
+                        hamming_distance = np.mean(packet_bits[i] != malicious_prototype)
+
+                        exp = (tau_H - hamming_distance) / (1.0 - tau_H)
+
+                        sample_probability = p0 * (alpha ** exp)
+                        sample_probability = sample_probability if sample_probability < 1.0 else 1.0
+
+            uniform_prob[i] = np.random.rand()
+            as3_similarity_prob[i] = sample_probability
+
+            if uniform_prob[i] < sample_probability:            
+                flow_sample_counts[flow] = flow_sample_counts.get(flow, 0) + 1
+                sampling_mask[i] = 1
+
+                if pred[i] == 1:
+                    nest.add(flow)
+
+                    # only in WARMUP PHASE
+                    if malicious_valid_seen < warmup_pkts and valid_bit_mask[i]:
+                        malicious_bit_counts += packet_bits[i]
+                        malicious_valid_seen += 1
+            else:
+                pred[i] = 0
+                sampling_mask[i] = 0
+
+    return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow, as3_similarity_prob=as3_similarity_prob, uniform_prob=uniform_prob)
+
+def as3_amp_exp(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warmup_pkts, tau_H, alpha):
+
+    n_packets = len(pred)
+    p0 = float(rate)
+
+    # firewall
+    nest = set()
+    sampling_mask = np.zeros(n_packets, dtype=np.int8)
+    uniform_prob = np.zeros(n_packets, dtype=np.float32)
+    as3_similarity_prob = np.zeros(n_packets, dtype=np.float32)
+    flow_sample_counts = {} # needed to count packets sampled per flow
+
+    # warmup variables
+    malicious_bit_counts = np.zeros(packet_bits.shape[1], dtype=np.int64)
+    malicious_valid_seen = 0
+
+    for i in range(n_packets):
+
+        flow = flow_ids[i]
+
+        if flow in nest:
+            # firewall in action
+            pred[i] = 1
+            sampling_mask[i] = 0
+        else:
+            if malicious_valid_seen < warmup_pkts:
+                # WARM-UP PHASE:
+                # collecting first malicious packets using adaptive sampling
+                sample_probability = adaptive_probability(p0, flow_sample_counts.get(flow, 0))
+            else:
+                # SIMILARITY-based SELECTIVE PHASE:
+                # flow match first, otherwise flow hamming distance drives sampling
+                if flow_sample_counts.get(flow, 0) > 0:
+                    sample_probability = adaptive_probability(p0, flow_sample_counts.get(flow, 0))
+                else:
+                    sample_probability = p0
+
+                    if valid_bit_mask[i]:
+
+                        malicious_prototype = (malicious_bit_counts >= (malicious_valid_seen / 2)).astype(np.uint8)
+                        hamming_distance = np.mean(packet_bits[i] != malicious_prototype)
+
+                        exp = (tau_H - hamming_distance) / (tau_H + (1.0 - 2.0 * tau_H) * hamming_distance)
+
+                        sample_probability = p0 * (alpha ** exp)
+                        sample_probability = sample_probability if sample_probability < 1.0 else 1.0
+
+            uniform_prob[i] = np.random.rand()
+            as3_similarity_prob[i] = sample_probability
+
+            if uniform_prob[i] < sample_probability:            
+                flow_sample_counts[flow] = flow_sample_counts.get(flow, 0) + 1
+                sampling_mask[i] = 1
+
+                if pred[i] == 1:
+                    nest.add(flow)
+
+                    # only in WARMUP PHASE
+                    if malicious_valid_seen < warmup_pkts and valid_bit_mask[i]:
+                        malicious_bit_counts += packet_bits[i]
+                        malicious_valid_seen += 1
+            else:
+                pred[i] = 0
+                sampling_mask[i] = 0
+
+    return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow, as3_similarity_prob=as3_similarity_prob, uniform_prob=uniform_prob)
 
 # collecting for each policies, each iteration, each sampling probability
 # list of packets sent to inference + per-pkt and per-flow FN, FP, TN, TP
 # PAY ATTENTION: every input numpy array has to be copied by this function (a.k.a the caller) 
-def benchmark(attack_name, predictions, flow_ids, tl_pkt, tl_flow, destination_folder,
+def benchmark(attack_name, predictions, flow_ids, tl_pkt, tl_flow, destination_folder, ebpf,
     iterations=10,
     warmup_pkts=100, tau_H=0.175, benign_prob_div=10.0
 ):
@@ -303,9 +457,12 @@ def benchmark(attack_name, predictions, flow_ids, tl_pkt, tl_flow, destination_f
         print("First 10 invalid FlowIDs:")
         for row_index, flow_id, reason in invalid_flow_details[:10]:
             print(f" idx={row_index} flowID={flow_id} reason={reason}")
-
-    csv_metrics_path = destination_folder + f"/{attack_name}_metrics_it_{iterations}.csv"
-    csv_list_pkts_path = destination_folder + f"/{attack_name}_list_pkts_it_{iterations}.csv"
+    if ebpf:
+        csv_metrics_path = destination_folder + f"/{attack_name}_metrics_it_{iterations}_ebpf.csv"
+        csv_list_pkts_path = destination_folder + f"/{attack_name}_list_pkts_it_{iterations}_ebpf.csv"
+    else:
+        csv_metrics_path = destination_folder + f"/{attack_name}_metrics_it_{iterations}.csv"
+        csv_list_pkts_path = destination_folder + f"/{attack_name}_list_pkts_it_{iterations}.csv"
 
     csv_metrics = []
     csv_list_pkts = []
@@ -325,7 +482,27 @@ def benchmark(attack_name, predictions, flow_ids, tl_pkt, tl_flow, destination_f
 
             fs_out = fs(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy())
 
-            as3_out = as3(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
+            as3_exp_1_out = as3_exp(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
+                packet_bits.copy(), valid_bit_mask.copy(),
+                warmup_pkts, tau_H, 1.0
+                )
+
+            as3_exp_5_out = as3_exp(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
+                packet_bits.copy(), valid_bit_mask.copy(),
+                warmup_pkts, tau_H, 5.0
+                )
+
+            as3_exp_10_out = as3_exp(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
+                packet_bits.copy(), valid_bit_mask.copy(),
+                warmup_pkts, tau_H, benign_prob_div
+                )
+
+            as3_amp_exp_5_out = as3_amp_exp(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
+                packet_bits.copy(), valid_bit_mask.copy(),
+                warmup_pkts, tau_H, 5.0
+                )
+
+            as3_amp_exp_10_out = as3_amp_exp(predictions.copy(), flow_ids.copy(), rate, tl_pkt.copy(), tl_flow.copy(),
                 packet_bits.copy(), valid_bit_mask.copy(),
                 warmup_pkts, tau_H, benign_prob_div
                 )
@@ -356,24 +533,73 @@ def benchmark(attack_name, predictions, flow_ids, tl_pkt, tl_flow, destination_f
                 "fs_tn_flow": fs_out[8],
                 "fs_sampled_flow_count": fs_out[9],
 
-                "as3_tp_pkt": as3_out[0],
-                "as3_fp_pkt": as3_out[1],
-                "as3_fn_pkt": as3_out[2],
-                "as3_tn_pkt": as3_out[3],
-                "as3_sampled_pkt_count": as3_out[4],
-                "as3_tp_flow": as3_out[5],
-                "as3_fp_flow": as3_out[6],
-                "as3_fn_flow": as3_out[7],
-                "as3_tn_flow": as3_out[8],
-                "as3_sampled_flow_count": as3_out[9],  
+                "as3_exp_1_tp_pkt": as3_exp_1_out[0],
+                "as3_exp_1_fp_pkt": as3_exp_1_out[1],
+                "as3_exp_1_fn_pkt": as3_exp_1_out[2],
+                "as3_exp_1_tn_pkt": as3_exp_1_out[3],
+                "as3_exp_1_sampled_pkt_count": as3_exp_1_out[4],
+                "as3_exp_1_tp_flow": as3_exp_1_out[5],
+                "as3_exp_1_fp_flow": as3_exp_1_out[6],
+                "as3_exp_1_fn_flow": as3_exp_1_out[7],
+                "as3_exp_1_tn_flow": as3_exp_1_out[8],
+                "as3_exp_1_sampled_flow_count": as3_exp_1_out[9],
+
+                "as3_exp_5_tp_pkt": as3_exp_5_out[0],
+                "as3_exp_5_fp_pkt": as3_exp_5_out[1],
+                "as3_exp_5_fn_pkt": as3_exp_5_out[2],
+                "as3_exp_5_tn_pkt": as3_exp_5_out[3],
+                "as3_exp_5_sampled_pkt_count": as3_exp_5_out[4],
+                "as3_exp_5_tp_flow": as3_exp_5_out[5],
+                "as3_exp_5_fp_flow": as3_exp_5_out[6],
+                "as3_exp_5_fn_flow": as3_exp_5_out[7],
+                "as3_exp_5_tn_flow": as3_exp_5_out[8],
+                "as3_exp_5_sampled_flow_count": as3_exp_5_out[9],
+
+                "as3_exp_10_tp_pkt": as3_exp_10_out[0],
+                "as3_exp_10_fp_pkt": as3_exp_10_out[1],
+                "as3_exp_10_fn_pkt": as3_exp_10_out[2],
+                "as3_exp_10_tn_pkt": as3_exp_10_out[3],
+                "as3_exp_10_sampled_pkt_count": as3_exp_10_out[4],
+                "as3_exp_10_tp_flow": as3_exp_10_out[5],
+                "as3_exp_10_fp_flow": as3_exp_10_out[6],
+                "as3_exp_10_fn_flow": as3_exp_10_out[7],
+                "as3_exp_10_tn_flow": as3_exp_10_out[8],
+                "as3_exp_10_sampled_flow_count": as3_exp_10_out[9],
+
+                "as3_amp_exp_5_tp_pkt": as3_amp_exp_5_out[0],
+                "as3_amp_exp_5_fp_pkt": as3_amp_exp_5_out[1],
+                "as3_amp_exp_5_fn_pkt": as3_amp_exp_5_out[2],
+                "as3_amp_exp_5_tn_pkt": as3_amp_exp_5_out[3],
+                "as3_amp_exp_5_sampled_pkt_count": as3_amp_exp_5_out[4],
+                "as3_amp_exp_5_tp_flow": as3_amp_exp_5_out[5],
+                "as3_amp_exp_5_fp_flow": as3_amp_exp_5_out[6],
+                "as3_amp_exp_5_fn_flow": as3_amp_exp_5_out[7],
+                "as3_amp_exp_5_tn_flow": as3_amp_exp_5_out[8],
+                "as3_amp_exp_5_sampled_flow_count": as3_amp_exp_5_out[9],
+
+                "as3_amp_exp_10_tp_pkt": as3_amp_exp_10_out[0],
+                "as3_amp_exp_10_fp_pkt": as3_amp_exp_10_out[1],
+                "as3_amp_exp_10_fn_pkt": as3_amp_exp_10_out[2],
+                "as3_amp_exp_10_tn_pkt": as3_amp_exp_10_out[3],
+                "as3_amp_exp_10_sampled_pkt_count": as3_amp_exp_10_out[4],
+                "as3_amp_exp_10_tp_flow": as3_amp_exp_10_out[5],
+                "as3_amp_exp_10_fp_flow": as3_amp_exp_10_out[6],
+                "as3_amp_exp_10_fn_flow": as3_amp_exp_10_out[7],
+                "as3_amp_exp_10_tn_flow": as3_amp_exp_10_out[8],
+                "as3_amp_exp_10_sampled_flow_count": as3_amp_exp_10_out[9],
+
             })
 
             csv_list_pkts.append({
                 "rate": rate,
                 "iteration": it,
-                "ns_list_of_pkt_sampled": json.dumps(ns_out[10]),
-                "fs_list_of_pkt_sampled": json.dumps(fs_out[10]),
-                "as3_list_of_pkt_sampled": json.dumps(as3_out[10]),
+                "ns_list_of_pkts": json.dumps(ns_out[10]),
+                "fs_list_of_pkts": json.dumps(fs_out[10]),
+                "as3_exp_1_list_of_pkts": json.dumps(as3_exp_1_out[10]),
+                "as3_exp_5_list_of_pkts": json.dumps(as3_exp_5_out[10]),
+                "as3_exp_10_list_of_pkts": json.dumps(as3_exp_10_out[10]),
+                "as3_amp_exp_5_list_of_pkts": json.dumps(as3_amp_exp_5_out[10]),
+                "as3_amp_exp_10_list_of_pkts": json.dumps(as3_amp_exp_10_out[10]),
             })
 
             # to retrieve the lists
