@@ -362,7 +362,7 @@ def plot_cpu_decomposition(cpu_usage, output_dir) -> None:
     plot_grouped_bar(
         net=cpu_usage,
         metric_key="power_W",
-        ylabel="[Wh]",
+        ylabel="[W]",
         title="Average Power",
         output_path=os.path.join(output_dir, "avg_power"),
         scale_factor=1.0,
@@ -390,7 +390,7 @@ def plot_cpu_decomposition(cpu_usage, output_dir) -> None:
     plot_grouped_bar(
         net=power_per_gbit,
         metric_key="p_w_gbit",
-        ylabel="[Wh/Gbps]",
+        ylabel="[W/Gbps]",
         title="Power Efficiency",
         output_path=os.path.join(output_dir, "power_efficiency"),
         scale_factor=1.0,
@@ -947,7 +947,7 @@ def plot_cpu_decomposition2(datas, output_dir):
     bar_width = group_width / n_scenarios
     
     plt.rcParams.update({'font.size': 23})
-    fig, ax = plt.subplots(figsize=(17, 7))
+    fig, ax = plt.subplots(figsize=(11, 7))
     HATCHES_EBPF = {
         "128": "-",
         "128_offloads": "/",
@@ -1016,11 +1016,11 @@ def plot_cpu_decomposition2(datas, output_dir):
         handles=state_handles,
         title="CPU State",
         loc="center right",
-        ncol=2,
+        ncol=1,
         facecolor="white",
         edgecolor="black",
         frameon=True,
-        fontsize=16,
+        fontsize=14,
         framealpha=1
     )
 
@@ -1044,7 +1044,7 @@ def plot_cpu_decomposition2(datas, output_dir):
         facecolor="white",
         edgecolor="black",
         frameon=True,
-        fontsize=16,
+        fontsize=14,
         framealpha=1
     )
 
@@ -1078,14 +1078,14 @@ def main():
 
         for scenario in TRAFFIC_ORDER:
             
-            input_dir = f'../data/{scenario}/{step}/all_stats.csv'
+            input_dir = f'/home/giacometti/matching_the_high_speed_throughput/plotting/performance/data/{scenario}/{step}/all_stats.csv'
             
             df = pd.read_csv(os.path.join(os.path.dirname(__file__), input_dir))
             datas[step][scenario] = df
 
     #plot_network_performance(datas, os.path.join(os.path.dirname(__file__), output_dir))
     #plot_resource_cost(datas, os.path.join(os.path.dirname(__file__), output_dir))
-    plot_ebpf_cost(datas, os.path.join(os.path.dirname(__file__), output_dir))
+    #plot_ebpf_cost(datas, os.path.join(os.path.dirname(__file__), output_dir))
     #plot_cpu_decomposition2(datas, os.path.join(os.path.dirname(__file__), output_dir))            
 
 

@@ -15,3 +15,12 @@ sudo ethtool -K $IFACE gro on gso on tso on rx on tx on
 echo "Restoration complete. Current settings:"
 ethtool -l $IFACE
 ethtool -k $IFACE
+
+for i in $(seq 0 11);
+do
+	echo powersave | sudo tee /sys/devices/system/cpu/cpu$i/cpufreq/scaling_governor
+done
+
+sudo ip link set $IFACE promisc off
+
+echo "Machine restored."

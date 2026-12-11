@@ -558,13 +558,13 @@ def similarity_function_problem(a, ebpf, iterations):
                     print(f"{a} - no feasible winner - rate: {r}")
 
             if r == 1:
-                #print(f"{a} - as3_amp_exp_5 - rate: {r} - G_mean: {round(G_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_std[rate]["as3_amp_exp_5"], 4)} - delta_HBA_mean: {round(delta_HBA_mean[rate]["as3_amp_exp_5"], 4)} +- {round(delta_HBA_std[rate]["as3_amp_exp_5"], 4)}")
-                #print(f"{a} - as3_amp_exp_10 - rate: {r} - G_mean: {round(G_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_std[rate]["as3_amp_exp_10"], 4)} - delta_HBA_mean: {round(delta_HBA_mean[rate]["as3_amp_exp_10"], 4)} +- {round(delta_HBA_std[rate]["as3_amp_exp_10"], 4)}")
+                print(f"{a} - as3_amp_exp_5 - rate: {r} - G_mean: {round(G_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_std[rate]["as3_amp_exp_5"], 4)} - delta_HBA_mean: {round(delta_HBA_mean[rate]["as3_amp_exp_5"], 4)} +- {round(delta_HBA_std[rate]["as3_amp_exp_5"], 4)}; G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_5"], 4)}")
+                print(f"{a} - as3_amp_exp_10 - rate: {r} - G_mean: {round(G_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_std[rate]["as3_amp_exp_10"], 4)} - delta_HBA_mean: {round(delta_HBA_mean[rate]["as3_amp_exp_10"], 4)} +- {round(delta_HBA_std[rate]["as3_amp_exp_10"], 4)}; G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_10"], 4)}")
 
-                print(f"{a} - as3_amp_exp_5 - rate: {r} - G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_5"], 4)}")
-                print(f"{a} - as3_amp_exp_10 - rate: {r} - G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_10"], 4)}")
-                print(f"{a} - as3_exp_5 - rate: {r}- G_det_mean: {round(G_det_mean[rate][winner], 4)} +- {round(G_det_std[rate][winner], 4)}")
-                print(f"{a} - as3_exp_10 - rate: {r}- G_det_mean: {round(G_det_mean[rate][winner], 4)} +- {round(G_det_std[rate][winner], 4)}")
+                #print(f"{a} - as3_amp_exp_5 - rate: {r} - G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_5"], 4)}")
+                #print(f"{a} - as3_amp_exp_10 - rate: {r} - G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_10"], 4)}")
+                #print(f"{a} - as3_exp_5 - rate: {r}- G_det_mean: {round(G_det_mean[rate][winner], 4)} +- {round(G_det_std[rate][winner], 4)}")
+                #print(f"{a} - as3_exp_10 - rate: {r}- G_det_mean: {round(G_det_mean[rate][winner], 4)} +- {round(G_det_std[rate][winner], 4)}")
             #print(f"{a} - rate: {r} - winner: {"as3_amp_exp_10"} - G_det: {round(G_det[rate][winner], 4)}")
         pp = "amp_exp_5" if amp_exp_5_count > amp_exp_10_count else "amp_exp_10"
         #print(f"{a} - overall presence is {pp}")
@@ -583,7 +583,7 @@ def main():
         #compute_outcomes(args.attack, args.ebpf, iterations=10)
         #plot_metrics(args.attack, args.ebpf, iterations=10)
         #similarity_function_problem(args.attack, args.ebpf, iterations=10)
-        operation_problem(args.attack, args.ebpf)
+        #operation_problem(args.attack, args.ebpf)
     else:
         print("error...")
 
