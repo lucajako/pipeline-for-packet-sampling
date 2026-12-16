@@ -6,29 +6,14 @@
 /************\
 |  POINTERS  |
 \************/
-/*
-struct __attribute__((packed)) arphdr {
-    uint16_t ar_hrd;                // Format of hardware address.  
-    uint16_t ar_pro;                // Format of protocol address.
-    uint8_t ar_hln;                // Length of hardware address.
-    uint8_t ar_pln;                // Length of protocol address.
-    uint16_t ar_op;                // ARP opcode (command).
-    uint8_t __ar_sha[6];        /7 Sender hardware address.
-    uint32_t __ar_sip;                // Sender IP address.
-    uint8_t __ar_tha[6];        /7 Target hardware address.
-    uint32_t __ar_tip;                // Target IP address.
-};
-*/
+
 struct pointers_t {
     struct ethhdr *eth;
     struct iphdr *iph;
     struct tcphdr *tcph;
     struct udphdr *udph;
     struct ipv6hdr *ip6h;
-    //struct tcphdr *tcph;
-    //struct udphdr *udph;
     struct icmp6hdr *icmp6;
-    //struct arphdr *arph;
 };
 
 
@@ -76,7 +61,7 @@ struct all_dumped_IS_t {
 \*********************/
 
 // FEATURES
-// ( There are three important attributes: pkt counter, pkt length and timestamp.
+// ( There are three important attributes: pkt length and timestamp.
 //   These features are computated for the pkt length and the delta t of packets. )
 struct features_1D_t {
     uint64_t w;
@@ -91,7 +76,7 @@ struct features_2D_t {
     int64_t corr_coeff;
 };
 
-// (3+3+3+3) * #lambdas = 12*5 = 60 features per packet
+// (3+3+7+7) * #lambdas = 20*5 = 100 features per packet
 struct packet_features_t {
     // MI
     struct features_1D_t MI;

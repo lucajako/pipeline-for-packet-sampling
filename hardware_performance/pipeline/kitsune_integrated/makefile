@@ -1,12 +1,12 @@
 BPF_CLANG ?= clang
 BPF_LLVM_STRIP ?= llvm-strip
 BPF_CFLAGS := -g -O2 -Wall -target bpf -D __TARGET_ARCH_x86
-LIBBPF_DIR_INCLUDE ?= /home/bonsai/Desktop/matching_the_high_speed_throughput/throughput_analysis/fe/libbpf/include#/libbpf.so.1
-LIBBPF_DIR_LIB ?= /home/bonsai/Desktop/matching_the_high_speed_throughput/throughput_analysis/fe/libbpf/src#/libbpf.so.1
+LIBBPF_DIR_INCLUDE ?= ~/pipeline-for-packet-sampling/hardware_performance/pipeline/fe/libbpf/include#/libbpf.so.1
+LIBBPF_DIR_LIB ?= ~/pipeline-for-packet-sampling/hardware_performance/pipeline/fe/libbpf/src#/libbpf.so.1
 PYTHON_CFLAGS := $(shell python3-config --includes)
 PYTHON_LDFLAGS := $(shell python3-config --embed --ldflags)
-IFACE ?= enp2s0f0np0
-LIBBPFA ?= /home/bonsai/Desktop/matching_the_high_speed_throughput/throughput_analysis/fe/libbpf/src/libbpf.a
+IFACE ?= enp2s0f0np0 
+LIBBPFA ?= ~/pipeline-for-packet-sampling/hardware_performance/pipeline/fe/libbpf/src/libbpf.a
 VMLINUX_H := vmlinux.h
 VMLINUX_BTF := /sys/kernel/btf/vmlinux
 

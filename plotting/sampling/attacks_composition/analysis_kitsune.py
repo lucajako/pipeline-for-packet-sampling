@@ -7,6 +7,10 @@ import csv
 from dataclasses import dataclass, field
 from scapy.all import PcapReader, IP, IPv6, TCP, UDP, Ether, ICMP, ARP
 
+'''
+Examine Kitsune's dataset to understand its composition better
+'''
+
 ATTACKS = {
     "active_wiretap": {
         "pcap": "~/knad_final/active_wiretap/active_wiretap.pcapng",
@@ -55,20 +59,24 @@ ATTACKS = {
     },
 }
 
+# Retrieve malicious and benign packets/flows for an attack
 def analyze_dataset(a):
    
-
     benign_packets = 0
     malicious_packets = 0
     benign_flows = 0
     malicious_flows = 0
-    
+
+    # only the per-packets labels
     tl = pd.read_csv(str(Path(ATTACKS[a]["tl"]).expanduser()))["True Labels"].to_numpy()
+    # only the per-flow labels
     tl_flow = pd.read_csv(str(Path(ATTACKS[a]["tl_flow"]).expanduser()))["label"].to_numpy()
 
+    # how many malicious and benign flows
     malicious_flows = np.sum(tl_flow)
     benign_flows = len(tl_flow) - malicious_flows
 
+    # how many malicious and benign packets
     malicious_packets = np.sum(tl)
     benign_packets = len(tl) - malicious_packets
     
@@ -78,6 +86,8 @@ def analyze_dataset(a):
 
     return
 
+
+# Maintain the state of the current attack related to the intra-arrival packet time 
 @dataclass
 class TemporalStats:
     packets: int = 0
@@ -95,7 +105,7 @@ class TemporalStats:
             self.packets = 1
             return
 
-        # Inter-arrival time with respect to the previous packet
+        # Intra-arrival time with respect to the previous packet
         # belonging to this same category in this same flow.
         iat = ts - self.last_ts
 
@@ -119,6 +129,8 @@ class TemporalStats:
 
         return self.iat_sum / self.iat_count
 
+
+# Store the flow composition
 @dataclass
 class FlowStats:
     total: TemporalStats = field(default_factory=TemporalStats)
@@ -135,7 +147,8 @@ class FlowStats:
         else:
             self.malicious.update(ts)
 
-# we follow the flowID format used in Kitsune: src_ip, src_port, dst_ip, dst_port
+# Follow the flowID format used in Kitsune: src_ip, src_port, dst_ip, dst_port
+# Same behaviour of Kitsune flow id parser
 def get_flow_id(pkt):
 
     src_ip = None
@@ -199,6 +212,8 @@ def get_flow_id(pkt):
 
     return str(src_ip) + ":" + str(src_proto) + "_" + str(dst_ip) + ":" + str(dst_proto)
 
+
+# Average intra arrival time
 def aggregate_iat(flows, category):
 
     total_iat = 0.0
@@ -216,7 +231,10 @@ def aggregate_iat(flows, category):
 
     return total_iat / total_intervals
 
+
+# Print the average IAT, composition of flows, 
 def print_summary(attack_name, flows, total_packets, ignored_packets):
+
     print(f"\n=== {attack_name.upper()} ===")
 
     avg_total = aggregate_iat(flows, "total")
@@ -271,9 +289,12 @@ def print_summary(attack_name, flows, total_packets, ignored_packets):
             f"({avg_malicious * 1e3:.6f} ms)"
         )
 
+    return
+
+
+# Read the pcap and true label to populate the flow statistics and then print the summary of the attacks
 def time_intra(a):
 
-   
     print(f"\n=== {a.upper()} ===")
     tl = pd.read_csv(str(Path(ATTACKS[a]["tl"]).expanduser()))["True Labels"].to_numpy()
 
@@ -308,6 +329,7 @@ def time_intra(a):
 
             flows[flow_id].update(ts, label)
 
+            # To visualize the state of the analysis
             if total_packets % 100000 == 0:
                 print(
                     f"\rPackets: {total_packets:,} | "
@@ -315,8 +337,6 @@ def time_intra(a):
                     end="",
                     flush=True,
                 )
-
-    print()
 
     if total_packets != len(tl):
         print(
@@ -345,7 +365,7 @@ def main():
         analyze_dataset(args.attack)
         time_intra(args.attack)
     else:
-        print("error...")
+        print("error...write the name of a valid attack: python3 analysis_kitsune.py -a <attack_name>")
     
     return
 

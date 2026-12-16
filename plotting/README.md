@@ -15,6 +15,6 @@ The other two are a sort of utils for unifying some metrics and print the averag
 
 ## sampling
 
-hamming_distance_across_attacks.py -> plots the hamming distribution of benign and malicious packets via violin plots across Kitsune's dataset.\
+hamming_distance_across_attacks.py -> plots the hamming distribution of benign and malicious packets via violin plots across Kitsune's dataset. (not present in the paper)\
 analysis_kitsune.py -> produce the composition of the Kitsune's dataset in terms of malicious packets/flows, inter- and intra-packets delta time and other metrics to have a fine-grained set of information. (Table 6)
 

@@ -1,15 +1,15 @@
 /*
-https://eci.intel.com/docs/3.0.2/development/tsnrefsw/bpf-xdp.html
-libraries:
-sudo apt install libbpf-dev clang llvm build-essential
+    https://eci.intel.com/docs/3.0.2/development/tsnrefsw/bpf-xdp.html
+    libraries:
+    sudo apt install libbpf-dev clang llvm build-essential
 
-git clone https://github.com/libbpf/libbpf.git
-cd libbpf/src
-make
-sudo make install
-sudo ldconfig
+    git clone https://github.com/libbpf/libbpf.git
+    cd libbpf/src
+    make
+    sudo make install
+    sudo ldconfig
 
-*/
+ */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +55,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    // Store the interface name
     ifindex = if_nametoindex(argv[1]);
     if (ifindex == 0) {
         perror("if_nametoindex");
@@ -113,10 +114,10 @@ int main(int argc, char **argv) {
 
     printf("File excel ready to be written!\n");
 
-    //printf("Retrieving the arrayfeature fd\n");
+    printf("Retrieving the arrayfeature fd\n");
     int map_fd = bpf_map__fd(skel->maps.arrayfeature);
 
-    //printf("Retrieving the info about the size\n");
+    printf("Retrieving the info about the size\n");
     struct bpf_map_info info = {};
     __u32 info_len = sizeof(info);
 
@@ -143,6 +144,7 @@ int main(int argc, char **argv) {
             goto cleanup;
         }
 
+        // the weight has to be always greater or equal than 1 by default
         if (e.my_features.packet_features[0].MI.w >= 1 ) {
             
             snprintf(srcMAC, sizeof(srcMAC), "%02x:%02x:%02x:%02x:%02x:%02x", e.my_packet.src_mac[0],e.my_packet.src_mac[1], e.my_packet.src_mac[2], e.my_packet.src_mac[3], e.my_packet.src_mac[4], e.my_packet.src_mac[5]);

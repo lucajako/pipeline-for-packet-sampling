@@ -68,12 +68,12 @@ ATTACKS = {
 }
 
 # PARAMETERS
-# Limits to the number of packets to process [ useless tho... ]
+# Limits to the number of packets to process
 packet_limit = np.inf
 # KitNET settings
 # Maximum number of AutoEncoders in the ensemble layer
 max_AutoEncoders = 10
-# Training must be done on clean traffic [ Mirai.pcap first 70K packets are fine ]
+# Training must be done on clean traffic
 # Grace period is the sum of the packets used to train the feature mapping [ FM ] and the anomaly detector [ AD ]
 FM_grace = 5000
 AD_grace = 50000
@@ -184,7 +184,7 @@ if __name__ == "__main__":
         if user_choice == "1":    
             run_kitsune(attack_name)
 
-        # Compares the performance of our experimental architectures [ Sampling and Wasp Detection ]
+        # Compares the performance of our experimental architectures
         elif user_choice == "2":
 
             # Loads per-packet groundtruth

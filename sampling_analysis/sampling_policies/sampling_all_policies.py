@@ -239,72 +239,7 @@ def fs(pred, flow_ids, rate, tl_pkt, tl_flow):
                 pred[i] = 0
 
     return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow)
-    
-'''
-def as3(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warmup_pkts, tau_H, benign_prob_div):
 
-    n_packets = len(pred)
-    p0 = float(rate)
-
-    # firewall
-    nest = set()
-    sampling_mask = np.zeros(n_packets, dtype=np.int8)
-    uniform_prob = np.zeros(n_packets, dtype=np.float32)
-    as3_similarity_prob = np.zeros(n_packets, dtype=np.float32)
-    flow_sample_counts = {} # needed to count packets sampled per flow
-
-    # warmup variables
-    malicious_bit_counts = np.zeros(packet_bits.shape[1], dtype=np.int64)
-    malicious_valid_seen = 0
-
-    for i in range(n_packets):
-
-        flow = flow_ids[i]
-
-        if flow in nest:
-            # firewall in action
-            pred[i] = 1
-            sampling_mask[i] = 0
-        else:
-            if malicious_valid_seen < warmup_pkts:
-                # WARM-UP PHASE:
-                # collecting first malicious packets using adaptive sampling
-                sample_probability = adaptive_probability(p0, flow_sample_counts.get(flow, 0))
-            else:
-                # SIMILARITY-based SELECTIVE PHASE:
-                # flow match first, otherwise flow hamming distance drives sampling
-                if flow_sample_counts.get(flow, 0) > 0:
-                    sample_probability = adaptive_probability(p0, flow_sample_counts.get(flow, 0))
-                else:
-                    sample_probability = p0
-
-                    if valid_bit_mask[i]:
-
-                        malicious_prototype = (malicious_bit_counts >= (malicious_valid_seen / 2)).astype(np.uint8)
-                        hamming_distance = np.mean(packet_bits[i] != malicious_prototype)
-
-                        if hamming_distance > tau_H:
-                            sample_probability = p0 / benign_prob_div                        
-
-            uniform_prob[i] = np.random.rand()
-            if uniform_prob[i] < sample_probability:
-                as3_similarity_prob[i] = sample_probability
-                flow_sample_counts[flow] = flow_sample_counts.get(flow, 0) + 1
-                sampling_mask[i] = 1
-
-                if pred[i] == 1:
-                    nest.add(flow)
-
-                    # only in WARMUP PHASE
-                    if malicious_valid_seen < warmup_pkts and valid_bit_mask[i]:
-                        malicious_bit_counts += packet_bits[i]
-                        malicious_valid_seen += 1
-            else:
-                pred[i] = 0
-                sampling_mask[i] = 0
-
-    return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow, as3_similarity_prob=as3_similarity_prob, uniform_prob=uniform_prob)
-'''
 
 def as3_exp(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_mask, warmup_pkts, tau_H, alpha):
 
@@ -439,6 +374,7 @@ def as3_amp_exp(pred, flow_ids, rate, tl_pkt, tl_flow, packet_bits, valid_bit_ma
                 sampling_mask[i] = 0
 
     return compute_metrics_per_packet_and_per_flow(pred, sampling_mask, flow_ids, tl_pkt, tl_flow, as3_similarity_prob=as3_similarity_prob, uniform_prob=uniform_prob)
+
 
 # collecting for each policies, each iteration, each sampling probability
 # list of packets sent to inference + per-pkt and per-flow FN, FP, TN, TP

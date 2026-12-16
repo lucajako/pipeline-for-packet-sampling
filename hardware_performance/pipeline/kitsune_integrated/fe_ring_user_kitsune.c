@@ -59,7 +59,7 @@ static int handle_event(void *ctx, void *data, size_t data_sz) {
 
     struct packet_infos_and_features_t *e = (struct packet_infos_and_features_t *)data;
     short k = 0;
-    // THIS HAS TO BE TESTED!!!!!!!!!!!!!!!!!
+    
     long long int *features_array = kitsune_bridge_feature_buffer(&app->kitsune);
 
     for (short i = 0; i < LAMBDAS; i++) {
@@ -103,8 +103,6 @@ static int handle_event(void *ctx, void *data, size_t data_sz) {
         if (rmse > app->threshold) {
             app->anomalous_packets++;
 
-            // Insert the anomalous flow ID inside the correct eBPF map for filtering
-            // the next packets belonging to that flow
         }
     }
 
@@ -155,7 +153,7 @@ int main(int argc, char **argv) {
     // this is istantiating the neural network inside app
     err = kitsune_bridge_init(
         &app.kitsune,
-        "/home/bonsai/Desktop/matching_the_high_speed_throughput/throughput_analysis/kitsune_integrated/KitNET",
+        "~/pipeline-for-packet-sampling/hardware_performance/pipeline/kitsune_integrated/KitNET",
         N_FEATURES,
         MAXAE,
         FMGRACE,

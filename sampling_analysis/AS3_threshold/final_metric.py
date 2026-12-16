@@ -4,6 +4,11 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
+'''
+Compute the best average HBA per threshold considering all attacks
+(We abandoned this approach in favor of a LOO cross-validation)
+'''
+
 ATTACKS = {
     "active_wiretap": {
         "metrics_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/balanced_accuracy/active_wiretap_th_metrics.csv"
@@ -112,7 +117,7 @@ def print_avg_hba_per_threshold():
     return 
 
 def main():
-    #print_best_hba_per_attack()
+    print_best_hba_per_attack()
     print_avg_hba_per_threshold()
 
 if __name__ == "__main__":

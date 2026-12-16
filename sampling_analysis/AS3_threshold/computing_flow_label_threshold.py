@@ -6,6 +6,10 @@ from pathlib import Path
 import numpy as np
 import ipaddress
 
+'''
+Compute the Hamming distance for each packet depending on the warm-up threshold and associate it to the per-packet GT
+'''
+
 ATTACKS = {
     "active_wiretap": {
         "flow_labels_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/active_wiretap_flow_labels.csv"
@@ -36,6 +40,9 @@ ATTACKS = {
     }
 }
 
+# how the threshold is computed is reported in these functions
+# it's replica of what is done in AS3
+# a more detailed explaination is reported in sampling_policies/sampling_all_policies.py
 def is_valid_ipv4(ip_text):
 
     try:
@@ -146,6 +153,7 @@ def build_packet_bits_from_flowids(flow_idss):
     
     return packet_bits, valid_mask, invalid_details
 
+
 def create_flow_labels_hamming_distance(a):
 
     print(f"Reading the flow_labels.csv for attack {a}")
@@ -177,10 +185,11 @@ def create_flow_labels_hamming_distance(a):
             f"{a}: only {len(malicious_indices)} valid malicious samples found after index {training_end}; {warmup_malicious_target} required."
         )
 
-    # First 100 malicious samples
+    # First 100 malicious samples for the warm-up threshold
     warmup_indices = malicious_indices[:warmup_malicious_target]
     malicious_bit_counts = packet_bits[warmup_indices].sum(axis=0)
 
+    # consensus between the warm-up malicious packets to reach the malicious prototype
     malicious_prototype = (malicious_bit_counts >= (warmup_malicious_target / 2)).astype(np.uint8)
 
     # Last packet involved in constructing the prototype
@@ -188,6 +197,7 @@ def create_flow_labels_hamming_distance(a):
 
     evaluation_mask = ((indices > last_warmup_idx) & valid_mask)
 
+    # every operation is vectorized via numpy so the result is an array with the average hamming distance
     per_packet_distance[evaluation_mask] = np.mean(packet_bits[evaluation_mask] != malicious_prototype, axis=1)
 
     flow_labels["hamming_distance"] = per_packet_distance
@@ -207,7 +217,7 @@ def main():
         print(f"Analyzing dataset: {args.attack}\n")
         create_flow_labels_hamming_distance(args.attack)
     else:
-        print("error...")
+        print("error...write the name of a valid attack: python3 computing_flow_label_threshold.py -a <attack_name>")
 
     return
 

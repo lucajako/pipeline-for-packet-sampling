@@ -1,10 +1,10 @@
 BPF_CLANG ?= clang
 BPF_LLVM_STRIP ?= llvm-strip
 BPF_CFLAGS := -g -O2 -Wall -target bpf -D __TARGET_ARCH_x86
-LIBBPF_DIR_INCLUDE ?= ~/Desktop/pipeline-for-packet-sampling/sampling_analysis/ebpf_feature_extraction/libbpf/include#/libbpf.so.1
-LIBBPF_DIR_LIB ?= ~/Desktop/pipeline-for-packet-sampling/sampling_analysis/ebpf_feature_extraction/libbpf/src#/libbpf.so.1
+LIBBPF_DIR_INCLUDE ?= ~/pipeline-for-packet-sampling/sampling_analysis/ebpf_feature_extraction/libbpf/include#/libbpf.so.1
+LIBBPF_DIR_LIB ?= ~/pipeline-for-packet-sampling/sampling_analysis/ebpf_feature_extraction/libbpf/src#/libbpf.so.1
 IFACE ?= enp2s0f0np0
-LIBBPFA ?= ~/Desktop/pipeline-for-packet-sampling/sampling_analysis/ebpf_feature_extraction/libbpf/src/libbpf.a
+LIBBPFA ?= ~/pipeline-for-packet-sampling/sampling_analysis/ebpf_feature_extraction/libbpf/src/libbpf.a
 VMLINUX_H := vmlinux.h
 VMLINUX_BTF := /sys/kernel/btf/vmlinux
 

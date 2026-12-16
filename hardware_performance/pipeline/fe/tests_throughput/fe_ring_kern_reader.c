@@ -1171,18 +1171,24 @@ int xdp_ingress(struct xdp_md *ctx){
     }
 
     //bpf_trace_printk("Pkt#: %ld featured!", sizeof("Pkt#: %ld featured!"), packet_number->counter);
-
-    struct packet_infos_and_features_t *entry = bpf_ringbuf_reserve(&packet_and_features_ring,sizeof(struct packet_infos_and_features_t),0);
-    //struct packet_infos_and_features_t *entry = packet_and_features_ring.ringbuf_reserve(sizeof(struct packet_infos_and_features_t));
+    
+    struct packet_infos_and_features_t *entry = bpf_ringbuf_reserve(&packet_and_features_ring, sizeof(struct packet_infos_and_features_t), 0);
 
     if (!entry){
         bpf_trace_printk("Not able to store the packet and its features in our ring buffer\n",sizeof("Not able to store the packet and its features in our ring buffer\n"),0);
         return XDP_DROP;
     }
 
+    // Copy packet information and features
+    __builtin_memcpy(entry, my_final_package, sizeof(struct packet_infos_and_features_t));
+
     bpf_ringbuf_submit(entry, 0);
-    //__builtin_memcpy(entry, my_final_package, sizeof(struct packet_infos_and_features_t));
-    //packet_and_features_ring.ringbuf_submit(entry, 0);
+
+    // Another way is to use the helper function
+    //long ret = bpf_ringbuf_output(&packet_and_features_ring, my_final_package, sizeof(*packet_infos_and_features_t), 0);
+    //if (ret < 0) {
+        // Failed export
+    //}
 
     return XDP_PASS;   // We don't care about the packet
 }

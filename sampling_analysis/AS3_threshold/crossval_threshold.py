@@ -9,6 +9,10 @@ from decimal import Decimal
 import csv
 import statistics
 
+'''
+Compute the Leave-One(-Attack)-Out (LO(A)O)cross validation to establish the threshold for sampling
+'''
+
 ATTACKS = {
     "active_wiretap": {
         "th_result": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/threshold_results/active_wiretap_result_thresholds.csv",
@@ -42,12 +46,15 @@ ATTACKS = {
 THRESHOLDS = [0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4, 0.425, 0.45, 0.475, 0.5]
 
 def calculate_ba(tp, fn, tn, fp):
+
     recall = tp / (tp + fn)
     specificity = (tn / (tn + fp)) if (tn + fp) > 0 else 0.0
+
     return (recall + specificity) / 2
 
 
 def calculate_hba(row):
+
     ba_pkt = calculate_ba(
         int(row["tp"]),
         int(row["fn"]),
@@ -65,42 +72,26 @@ def calculate_hba(row):
     if ba_pkt + ba_flow == 0:
         return 0.0
 
+    # harmonic mean is the same concept behind how F1 score is computed
     return 2 * ba_pkt * ba_flow / (ba_pkt + ba_flow)
 
 
-def load_attack(csv_path):
-    # One CSV corresponds to one attack.
-    scores = defaultdict(list)
-
-    with open(csv_path, newline="") as file:
-        reader = csv.DictReader(file)
-
-        for row in reader:
-            tau = Decimal(row["tau"])
-            hba = calculate_hba(row)
-
-            scores[tau].append(hba)
-
-    # Average independent repetitions at each threshold.
-    return {
-        tau: statistics.mean(values)
-        for tau, values in scores.items()
-    }
-
 THRESHOLDS = [0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4, 0.425, 0.45, 0.475, 0.5]
 
-def run_loao():
-    # Read each CSV independently; never fuse source files.
+def main():
+    # Read each CSV independently; never fuse source files
     attacks = {}
 
     for a in ATTACKS:
+
         attacks[a] = {}
+        
         with open(str(Path(ATTACKS[a]["th_result"]).expanduser()), newline="") as file:
             
             reader = csv.DictReader(file)
 
             for row in reader:
-                
+                # associate at each threshold its harmonic balanced accuracy
                 tau = float(row["threshold"])
                 attacks[a][tau] = calculate_hba(row)
 
@@ -111,12 +102,13 @@ def run_loao():
 
     for test_attack in attacks:
 
+        # When an attack is considered, remove it from the training list
         train_attacks = [
             attack for attack in attack_names
             if attack != test_attack
         ]
 
-        # Selection uses ONLY the eight training attacks.
+        # Selection uses ONLY the eight training attacks
         training_hba = {
             tau: statistics.mean(
                 attacks[attack][tau]
@@ -125,21 +117,23 @@ def run_loao():
             for tau in THRESHOLDS
         }
 
-        # Maximize average HBA over the training attacks.
+        # Maximize average HBA over the training attacks
         # Smallest threshold breaks ties.
         best_tau = min(
             THRESHOLDS,
             key=lambda t: (-training_hba[t], t)
         )
 
-        # Evaluate the selected threshold on held-out attack.
+        # Evaluate the selected threshold on held-out attack
         test_hba = attacks[test_attack][best_tau]
 
-        # Oracle is for comparison only, not threshold selection.
+        # Oracle is for comparison only, not threshold selection
         oracle_tau = min(
             THRESHOLDS,
             key=lambda t: (-attacks[test_attack][t], t)
         )
+
+        # Best HBA for the current attack
         oracle_hba = attacks[test_attack][oracle_tau]
 
         print(f"Attack: {test_attack}")
@@ -150,4 +144,5 @@ def run_loao():
 
 if __name__ == "__main__":
 
-    run_loao()
+    # no need for a parser
+    main()

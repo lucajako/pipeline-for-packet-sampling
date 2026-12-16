@@ -4,6 +4,10 @@ from pathlib import Path
 import argparse
 from scapy.utils import PcapReader
 
+'''
+Associate at each packet flow_id its true label
+'''
+
 ATTACKS = {
     "active_wiretap": {
         "pcap_path": "~/knad/Active Wiretap/Active_Wiretap_pcap.pcapng",
@@ -44,6 +48,7 @@ ATTACKS = {
 }
 
 # we follow the flowID format used in Kitsune: src_ip, src_port, dst_ip, dst_port
+# and this flow parser is based on the one used in Kitsune
 def get_flow_id(pkt):
 
     src_ip = None
@@ -51,42 +56,40 @@ def get_flow_id(pkt):
     src_port = 0
     dst_port = 0
     
-    # IPv4
-
     if IP in pkt:
+        # IPv4
         src_ip = pkt[IP].src
         dst_ip = pkt[IP].dst
-
     elif IPv6 in pkt:
+        # IPv6
         src_ip = pkt[IPv6].src
         dst_ip = pkt[IPv6].dst
-
     else:
+        # no IP
         src_ip = ""
         dst_ip = ""
 
     if TCP in pkt:
+        # TCP proto
         src_proto = int(pkt[TCP].sport)
         dst_proto = int(pkt[TCP].dport)
-
     elif UDP in pkt:
+        # UDP proto
         src_proto = int(pkt[UDP].sport)
         dst_proto = int(pkt[UDP].dport)
-
     else:
+        # no relevant transport layer
         src_proto = 0
         dst_proto = 0
 
-    try:
-        src_mac = pkt.src
-        dst_mac = pkt.dst
+    # collect MAC addresses
+    src_mac = pkt.src
+    dst_mac = pkt.dst
 
-    except AttributeError:
-        return None
-
+    # in case of no transport layer
     if src_proto == 0:
 
-        # ARP
+        # ARP proto
         if ARP in pkt:
             src_proto = "arp"
             dst_proto = "arp"
@@ -94,57 +97,58 @@ def get_flow_id(pkt):
             src_ip = pkt[ARP].psrc
             dst_ip = pkt[ARP].pdst
 
-        # IPv4 ICMP
+        # IPv4 ICMP proto
         elif ICMP in pkt:
             src_proto = "icmp"
             dst_proto = "icmp"
 
         # No IP and no known higher-level protocol:
-        # MAC addresses as in Kitsune
+        # MAC addresses as IPs
         else:
             src_ip = src_mac
             dst_ip = dst_mac
 
     return str(src_ip) + ":" + str(src_proto) + "_" + str(dst_ip) + ":" + str(dst_proto)
 
+
+# 
 def create_flow_labels(a):
     pcap_path = str(Path(ATTACKS[a]["pcap_path"]).expanduser())
     true_labels_path = str(Path(ATTACKS[a]["true_labels_path"]).expanduser())
 
     print(f"Reading ground truth for {a}")
 
-    true_labels = pd.read_csv(
-        true_labels_path,
-        usecols=["True Labels"]
-    )["True Labels"].to_numpy()
+    # groundtruth as a numpy array
+    true_labels = pd.read_csv( true_labels_path, usecols=["True Labels"])["True Labels"].to_numpy()
 
     print(f"Processing packets for {a}")
 
     data = []
 
+    # pcap and true labels are aligned by default
     with PcapReader(pcap_path) as reader:
+        
         for i, pkt in enumerate(reader):
 
             if i % 100000 == 0:
                 print(f"Processed {i} packets")
 
-            if i >= len(true_labels):
-                raise ValueError("PCAP contains more packets than ground truth")
+            #if i >= len(true_labels):
+            #    raise ValueError("PCAP contains more packets than ground truth")
 
             flow_id = get_flow_id(pkt)
 
             if flow_id is not None:
                 data.append( (flow_id, true_labels[i]) )
 
-    packet_flow_labels = pd.DataFrame(
-        data,
-        columns=["flow_id", "label"]
-    )
+    packet_flow_labels = pd.DataFrame(data, columns=["flow_id", "label"])
 
     output_dir = str(Path(f"~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels/{a}_flow_labels.csv").expanduser())
+    
     print(f"Writing flow labels for {a} attack to {output_dir}")
     packet_flow_labels.to_csv(output_dir, index=False)
 
+    return
 
 
 def main():
@@ -160,7 +164,7 @@ def main():
         create_flow_labels(args.attack)
         
     else:
-        print("error...")
+        print("error...write the name of a valid attack: python3 creating_flow_labels.py -a <attack_name>")
 
     return
 

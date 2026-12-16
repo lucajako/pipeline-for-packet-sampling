@@ -1,5 +1,6 @@
 /*
-bpftool btf dump file /sys/kernel/btf/vmlinux format c > vmlinux.h
+    To collect the vmlinux.h from your machine
+    bpftool btf dump file /sys/kernel/btf/vmlinux format c > vmlinux.h
 */
 
 #include "vmlinux.h"
@@ -8,6 +9,7 @@ bpftool btf dump file /sys/kernel/btf/vmlinux format c > vmlinux.h
 #include <bpf/bpf_tracing.h>
 #include "my_datatype.h"
 #include "my_ebpf_datatype.h"
+#include "arrayfeature.h"
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
@@ -37,7 +39,7 @@ struct __attribute__((packed)) arp_hdr {
 |   SUPPORT FUNCTIONS   |
 \***********************/
 
-static unsigned long squareRoot(unsigned long a, unsigned long b, short sign) {
+static unsigned long sumdiff(unsigned long a, unsigned long b, short sign) {
 
     unsigned long n = 0;
 
@@ -49,44 +51,7 @@ static unsigned long squareRoot(unsigned long a, unsigned long b, short sign) {
         // To avoid possible overflow
         //n = ((a + b) < a || (a + b) < b) ? (ULONG_MAX) : (a + b);
 
-    if (n == 0 || n == 1)
-        return n;
-
-    /*
-    unsigned long guess = n >> 1;
-    unsigned long next_guess = 0;
-
-    // 25 is a good approximation with the range with are taking into account
-    for (int i = 0; i < ITERATIONS && guess != 0; i++) {
-
-        next_guess = (guess + (unsigned long) (n / guess)) >> 1;
-
-        if (next_guess >= guess)
-            break;
-
-        guess = next_guess; 
-
-        if (guess == 0)
-            return 0;
-    }
-    return guess;
-    */
     return n;
-}
-
-static __always_inline uint64_t compute_delta_t_s(uint64_t delta_t_s, int64_t delta_t_ns) {
-
-    if (delta_t_ns >= HALF_NSEC_PER_SEC){
-        //bpf_trace_printk("delta_t_s: %ld; delta_t_ns: %ld", sizeof("delta_t_s: %ld; delta_t_ns: %ld"), delta_t_s, delta_t_ns);
-        return delta_t_s + 1;
-    }
-    else if (delta_t_ns >= 0 || delta_t_ns >= (int64_t) (-1 * HALF_NSEC_PER_SEC)) {
-        return delta_t_s;
-    }
-    else {
-        //bpf_trace_printk("delta_t_s: %ld; delta_t_ns: %ld; returning: %ld", sizeof("delta_t_s: %ld; delta_t_ns: %ld; returning: %ld"), delta_t_s, delta_t_ns, delta_t_s - 1);
-        return delta_t_s - 1;
-    }
 }
 
 // Support function to insert a tuple related to 1D statistics when it is not present
@@ -100,8 +65,7 @@ static __always_inline void insert_tuple(struct all_dumped_IS_t my_all_dsi, __u8
             my_all_dsi.dumped_IS[i].w = 1;
             my_all_dsi.dumped_IS[i].LS = 0;
             my_all_dsi.dumped_IS[i].SS = 0;
-            my_all_dsi.dumped_IS[i].t_last_ns = my_packet.timestamp_ns;
-            my_all_dsi.dumped_IS[i].t_last_s = my_packet.timestamp_s;
+            my_all_dsi.dumped_IS[i].t_last = my_packet.timestamp;
 
         }
         bpf_map_update_elem(&channel_jitter_map, &(my_keys->k_c_j), &my_all_dsi, BPF_NOEXIST);
@@ -113,8 +77,7 @@ static __always_inline void insert_tuple(struct all_dumped_IS_t my_all_dsi, __u8
             my_all_dsi.dumped_IS[i].w = 1;
             my_all_dsi.dumped_IS[i].LS = my_packet.pkt_len;
             my_all_dsi.dumped_IS[i].SS = my_packet.pkt_len * my_packet.pkt_len;
-            my_all_dsi.dumped_IS[i].t_last_ns = my_packet.timestamp_ns;
-            my_all_dsi.dumped_IS[i].t_last_s = my_packet.timestamp_s;
+            my_all_dsi.dumped_IS[i].t_last = my_packet.timestamp;
 
         }
 
@@ -133,30 +96,19 @@ static __always_inline void insert_tuple(struct all_dumped_IS_t my_all_dsi, __u8
 
 // Support function to update a tuple related to 1D statistics
 static __always_inline void update_tuple(struct all_dumped_IS_t * pointer, __u8 map, struct packet_infos_t my_packet, struct decay_factor_t *decay_factor, struct lambda_t *my_lambda_p) {
-
-    uint64_t tmp_delta_time = 0;
     
     // JITTER
     if (map == 0) {
 
         for (int i = 0; i < LAMBDAS; i++){
 
-            decay_factor->delta_time_ns = my_packet.timestamp_ns - pointer->dumped_IS[i].t_last_ns;
-            decay_factor->delta_time_s = my_packet.timestamp_s - pointer->dumped_IS[i].t_last_s;
-            tmp_delta_time = compute_delta_t_s(decay_factor->delta_time_s, decay_factor->delta_time_ns);
-            decay_factor->my_shift = (my_lambda_p->my_lambda[i] * tmp_delta_time) >> decay_factor->scale_factor_in_logical_shift;
-            //bpf_trace_printk("jitter %d, tmp_delta_time: %lu:::%ld", sizeof("jitter %d, tmp_delta_time: %lu:::%ld"), i, tmp_delta_time, tmp_delta_time);
+            decay_factor->delta_time = my_packet.timestamp - pointer->dumped_IS[i].t_last;
+            decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
+            
             pointer->dumped_IS[i].w = (pointer->dumped_IS[i].w >> decay_factor->my_shift) + 1;
-            pointer->dumped_IS[i].LS = (pointer->dumped_IS[i].LS >> decay_factor->my_shift) + tmp_delta_time;
-            pointer->dumped_IS[i].SS = (pointer->dumped_IS[i].SS >> decay_factor->my_shift) + tmp_delta_time * tmp_delta_time;
-            pointer->dumped_IS[i].t_last_s = my_packet.timestamp_s;
-            pointer->dumped_IS[i].t_last_ns = my_packet.timestamp_ns;
-
-            //if (pointer->dumped_IS[i].LS < tmp_delta_time)
-            //    pointer->dumped_IS[i].LS = ULONG_MAX;
-
-            //if (pointer->dumped_IS[i].SS < tmp_delta_time * tmp_delta_time)
-            //    pointer->dumped_IS[i].SS = ULONG_MAX;
+            pointer->dumped_IS[i].LS = (pointer->dumped_IS[i].LS >> decay_factor->my_shift) + decay_factor->delta_time;
+            pointer->dumped_IS[i].SS = (pointer->dumped_IS[i].SS >> decay_factor->my_shift) + decay_factor->delta_time * decay_factor->delta_time;
+            pointer->dumped_IS[i].t_last = my_packet.timestamp;
 
         }
 
@@ -165,22 +117,14 @@ static __always_inline void update_tuple(struct all_dumped_IS_t * pointer, __u8 
 
         // ALL THE OTHER MAPS
         for (int i = 0; i < LAMBDAS; i++){
-            decay_factor->delta_time_ns = my_packet.timestamp_ns - pointer->dumped_IS[i].t_last_ns;
-            decay_factor->delta_time_s = my_packet.timestamp_s - pointer->dumped_IS[i].t_last_s;
-            tmp_delta_time = compute_delta_t_s(decay_factor->delta_time_s, decay_factor->delta_time_ns);
-            decay_factor->my_shift = (my_lambda_p->my_lambda[i] * tmp_delta_time) >> decay_factor->scale_factor_in_logical_shift;
+            decay_factor->delta_time = my_packet.timestamp - pointer->dumped_IS[i].t_last;
+            decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
             //bpf_trace_printk("%d, tmp_delta_time: %lu:::%ld", sizeof("%d, tmp_delta_time: %lu:::%ld"), i, tmp_delta_time, tmp_delta_time);
+
             pointer->dumped_IS[i].w = (pointer->dumped_IS[i].w >> decay_factor->my_shift) + 1;
             pointer->dumped_IS[i].LS = (pointer->dumped_IS[i].LS >> decay_factor->my_shift) + my_packet.pkt_len;
             pointer->dumped_IS[i].SS = (pointer->dumped_IS[i].SS >> decay_factor->my_shift) + my_packet.pkt_len * my_packet.pkt_len;          
-            pointer->dumped_IS[i].t_last_s = my_packet.timestamp_s;
-            pointer->dumped_IS[i].t_last_ns = my_packet.timestamp_ns;
-
-            //if (pointer->dumped_IS[i].LS < my_packet.pkt_len)
-            //    pointer->dumped_IS[i].LS = ULONG_MAX;
-
-            //if (pointer->dumped_IS[i].SS < my_packet.pkt_len * my_packet.pkt_len)
-            //    pointer->dumped_IS[i].SS = ULONG_MAX;
+            pointer->dumped_IS[i].t_last = my_packet.timestamp;
         }
     }
 
@@ -217,13 +161,11 @@ int xdp_ingress(struct xdp_md *ctx){
     my_final_package->my_packet.timestamp = bpf_ktime_get_ns();
     //bpf_trace_printk("Timestamp in ns: %lu", sizeof("Timestamp in ns: %lu"), my_final_package->my_packet.timestamp);
 
-    my_final_package->my_packet.timestamp_ns =  my_final_package->my_packet.timestamp % NSEC_PER_SEC;
-    my_final_package->my_packet.timestamp_s = my_final_package->my_packet.timestamp / NSEC_PER_SEC;
-    //bpf_trace_printk("s: %lu; ns: %lu", sizeof("s: %lu; ns: %lu"), my_final_package->my_packet.timestamp_s, my_final_package->my_packet.timestamp_ns);
     // To point at the beginning and the end of the packet
     void *data = (void *)(long)ctx->data;
     void *data_end = (void *)(long)ctx->data_end;
 
+    // Packet size used as base for feature computation
     my_final_package->my_packet.pkt_len = data_end - data;
 
     // To store packet counter and the amount of bytes collected
@@ -244,7 +186,7 @@ int xdp_ingress(struct xdp_md *ctx){
     // it's like (my_pointers->eth + sizeof(struct ethhdr))
     // (void *) to avoid annoying warning with the compiler due to
     // data_end has to be void * because at the beginning
-    // it's not possible to anticipate the exact size of the pkt
+    // it's not possible to predict the exact size of the pkt
     // and as consequence, the pkt type
     if ((void *)(my_pointers->eth + 1) > data_end){
         bpf_trace_printk("ETH malformattato %d\n", sizeof("ETH malformattato\n"), 0);
@@ -280,8 +222,8 @@ int xdp_ingress(struct xdp_md *ctx){
         my_final_package->my_packet.dport = 2;
         my_final_package->my_packet.src_ip.v4 = arph->ar_spa;
         my_final_package->my_packet.dst_ip.v4 = arph->ar_tpa;
-    }
-    else if (my_final_package->my_packet.eth_proto == ETH_P_IP){ // case: IPv4
+
+    } else if (my_final_package->my_packet.eth_proto == ETH_P_IP){ // case: IPv4
         
         my_pointers->iph = data + sizeof(struct ethhdr);
 
@@ -289,11 +231,11 @@ int xdp_ingress(struct xdp_md *ctx){
             bpf_trace_printk("IP malformattato\n", sizeof("IP malformattato\n"), 0);
             return XDP_DROP;
         }
+
         multipurpose_pointer = my_pointers->iph;
         my_final_package->my_packet.src_ip.v4 = ((struct iphdr *) multipurpose_pointer)->saddr;
         my_final_package->my_packet.dst_ip.v4 = ((struct iphdr *) multipurpose_pointer)->daddr;
         my_final_package->my_packet.IPType = 0;
-        //my_final_package->my_packet.pkt_len = bpf_ntohs(((struct iphdr *) multipurpose_pointer)->tot_len);
         my_final_package->my_packet.ip_proto = ((struct iphdr *) multipurpose_pointer)->protocol;
 
         if (my_final_package->my_packet.ip_proto == IPPROTO_ICMP) { // case: ICMP
@@ -346,7 +288,6 @@ int xdp_ingress(struct xdp_md *ctx){
 
         __builtin_memcpy(my_final_package->my_packet.src_ip.v6, ((struct ipv6hdr *) multipurpose_pointer)->saddr.in6_u.u6_addr8, 16);
         __builtin_memcpy(my_final_package->my_packet.dst_ip.v6, ((struct ipv6hdr *) multipurpose_pointer)->daddr.in6_u.u6_addr8, 16);
-        //__builtin_memcpy(my_packet.dst_ip.v6, ip6h->daddr.in6_u, 16);
         my_final_package->my_packet.IPType = 1;
         
         // Checking the next header field to identify the transport layer protocol
@@ -364,8 +305,6 @@ int xdp_ingress(struct xdp_md *ctx){
 
             my_final_package->my_packet.sport = bpf_ntohs(((struct tcphdr *) multipurpose_pointer)->source);
             my_final_package->my_packet.dport = bpf_ntohs(((struct tcphdr *) multipurpose_pointer)->dest);
-            //my_final_package->my_packet.sport = bpf_ntohs(tcph->source);
-            //my_final_package->my_packet.dport = bpf_ntohs(tcph->dest);
 
         } else if (my_final_package->my_packet.ip_proto == IPPROTO_UDP) {
 
@@ -386,22 +325,20 @@ int xdp_ingress(struct xdp_md *ctx){
             my_final_package->my_packet.dport = 4;
            
         } else {
-            //bpf_trace_printk("IPv6 packet with unhandled protocol: %d\n", sizeof("IPv6 packet with unhandled protocol: %d\n"), my_final_package->my_packet.ip_proto);
-            //return XDP_PASS;     // we don't care about it
+            
             my_final_package->my_packet.sport = 30;
             my_final_package->my_packet.dport = 30;
             my_final_package->my_packet.IPType = 0;
             my_final_package->my_packet.src_ip.v4 = 30;
             my_final_package->my_packet.dst_ip.v4 = 30;
+            //bpf_trace_printk("IPv6 packet with unhandled protocol: %d\n", sizeof("IPv6 packet with unhandled protocol: %d\n"), my_final_package->my_packet.ip_proto);
         }
 
         //*/
         //bpf_trace_printk("Packet with unhandled protocol (IPv6): %u\n", sizeof("Packet with unhandled protocol (IPv6): %u\n"), my_final_package->my_packet.eth_proto);
         
 
-    } else if (my_final_package->my_packet.eth_proto == 0x172) {
-
-        bpf_trace_printk("Packet with CDP", sizeof("Packet with CDP"));
+    } else if (my_final_package->my_packet.eth_proto == 0x172) { // case: CDP packet
 
         my_final_package->my_packet.ip_proto = 0x172;
         my_final_package->my_packet.sport = 50;
@@ -410,7 +347,9 @@ int xdp_ingress(struct xdp_md *ctx){
         my_final_package->my_packet.src_ip.v4 = 50;
         my_final_package->my_packet.dst_ip.v4 = 50;
 
-    } else {
+        bpf_trace_printk("Packet with CDP", sizeof("Packet with CDP"));
+
+    } else { // case: unhandled protocol
 
         //bpf_trace_printk("Packet with unhandled protocol: %u\n", sizeof("Packet with unhandled protocol: %u\n"), my_final_package->my_packet.eth_proto);
         //bpf_trace_printk("Source MAC: %02x:%02x:%02x:", sizeof("Source MAC: %02x:%02x:%02x:"), my_final_package->my_packet.src_mac[0], my_final_package->my_packet.src_mac[1], my_final_package->my_packet.src_mac[2]);
@@ -418,17 +357,22 @@ int xdp_ingress(struct xdp_md *ctx){
         //bpf_trace_printk("Destination MAC: %02x:%02x:%02x:", sizeof("Destination MAC: %02x:%02x:%02x:"), my_final_package->my_packet.dst_mac[0], my_final_package->my_packet.dst_mac[1], my_final_package->my_packet.dst_mac[2]);
         //bpf_trace_printk("Destination MAC: %02x:%02x:%02x\n", sizeof("Destination MAC: %02x:%02x:%02x\n"), my_final_package->my_packet.dst_mac[3], my_final_package->my_packet.dst_mac[4], my_final_package->my_packet.dst_mac[5]);
         
-        
-        my_final_package->my_packet.sport = 0;
-        my_final_package->my_packet.dport = 0;
+        my_final_package->my_packet.sport = 60;
+        my_final_package->my_packet.dport = 60;
         my_final_package->my_packet.ip_proto = my_final_package->my_packet.eth_proto;
         my_final_package->my_packet.IPType = 0;
         my_final_package->my_packet.src_ip.v4 = 0;
         my_final_package->my_packet.dst_ip.v4 = 0;
 
+        //my_final_package->my_packet.IPType = 1;
+        //my_final_package->my_packet.src_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.src_mac, my_final_package->my_packet.src_ip.v6);
+        //my_final_package->my_packet.dst_ip.v6 = mac_to_ipv6_id(my_final_package->my_packet.dst_mac, my_final_package->my_packet.dst_ip.v6);
+        
+        //bpf_trace_printk("Packet with unhandled protocol: %u\n", sizeof("Packet with unhandled protocol: %u\n"), my_final_package->my_packet.eth_proto);
+
     }
 
-    
+    // To debug the CPU core
     packet_number->processor = bpf_get_smp_processor_id();
 
     // First packet
@@ -577,15 +521,16 @@ int xdp_ingress(struct xdp_md *ctx){
         return XDP_DROP;
     }
 
-    // Everything is multiplied by 128 due to the not presence of floating point
-    //  5    3   1   0.1   0.01
-    //  640  384 128 12    1
-    // corresponding to a 7 binary shifts
-    my_lambda_p->my_lambda[0] = 1;
-    my_lambda_p->my_lambda[1] = 12;
-    my_lambda_p->my_lambda[2] = 128;
-    my_lambda_p->my_lambda[3] = 384;
-    my_lambda_p->my_lambda[4] = 640;
+    // Everything is multiplied by 17592 due to the not presence of floating point
+    // while considering nanoseconds as unit measure 
+    //  5      3     1     0.1     0.01
+    //  87960  52776 17592 1759    175
+    // corresponding to a 44 binary shifts
+    my_lambda_p->my_lambda[0] = 175;
+    my_lambda_p->my_lambda[1] = 1759;
+    my_lambda_p->my_lambda[2] = 17592;
+    my_lambda_p->my_lambda[3] = 52776;
+    my_lambda_p->my_lambda[4] = 87960;
 
     // To store all the variables linked to the decay factor
     struct decay_factor_t* decay_factor = bpf_map_lookup_elem(&decay_factor_map, &key);
@@ -595,17 +540,13 @@ int xdp_ingress(struct xdp_md *ctx){
         return XDP_DROP;
     }
 
-    decay_factor->delta_time_ns = 0;
-    decay_factor->delta_time_s = 0;
+    decay_factor->delta_time = 0;
     decay_factor->my_shift = 0;
-    decay_factor->scale_factor_in_logical_shift = 7;
+    decay_factor->scale_factor_in_logical_shift = 44;
 
     struct all_dumped_IS_t my_all_dsi = {0};
 
-
-      // -------------------------------------------------------------------- \\
-     // ------------------------- CHANNEL JITTER MAP ------------------------- \\
-    // ------------------------------------------------------------------------ \\
+    // CHANNEL JITTER MAP
 
     struct all_dumped_IS_t *channel_jitter_dsi_fd = bpf_map_lookup_elem(&channel_jitter_map, &(my_keys->k_c_j));
 
@@ -618,9 +559,7 @@ int xdp_ingress(struct xdp_md *ctx){
         update_tuple(channel_jitter_dsi_fd, 0, my_final_package->my_packet, decay_factor, my_lambda_p);
     }
 
-      // -------------------------------------------------------------------- \\
-     // ----------------------------- MAC-IP MAP ----------------------------- \\
-    // ------------------------------------------------------------------------ \\
+    // MAC-IP MAP 
 
     struct all_dumped_IS_t *mi_dsi_fd = bpf_map_lookup_elem(&MI_map, &(my_keys->k_mi));
 
@@ -634,9 +573,7 @@ int xdp_ingress(struct xdp_md *ctx){
         update_tuple(mi_dsi_fd, 1, my_final_package->my_packet, decay_factor, my_lambda_p);
     }
 
-      // --------------------------------------------------------------------- \\
-     // ----------------------------- CHANNEL MAP ----------------------------- \\
-    // ------------------------------------------------------------------------- \\
+    // CHANNEL MAP
 
     struct all_dumped_IS_t *channel_dsi_fd = bpf_map_lookup_elem(&channel_map, &(my_keys->k_c));
 
@@ -649,19 +586,10 @@ int xdp_ingress(struct xdp_md *ctx){
         update_tuple(channel_dsi_fd, 2, my_final_package->my_packet, decay_factor, my_lambda_p);
 
     }
+
     channel_dsi_fd = bpf_map_lookup_elem(&channel_map, &(my_keys->k_c));
-
-    //if (channel_dsi_fd != NULL) {
-    //    bpf_trace_printk("insertion channel i: %d", sizeof("insertion channel i: %d"), packet_number->counter);
-    //    bpf_trace_printk("insertion channel w: %d", sizeof("insertion channel w: %d"), channel_dsi_fd->dumped_IS[0].w);
-    //    bpf_trace_printk("insertion channel ls: %d", sizeof("insertion channel ls: %d"), channel_dsi_fd->dumped_IS[0].LS);
-    //    bpf_trace_printk("insertion channel ss: %d", sizeof("insertion channel ss: %d"), channel_dsi_fd->dumped_IS[0].SS);
-    //}
     
-
-      // ------------------------------------------------------------------- \\
-     // ----------------------------- SOCKET MAP ---------------------------- \\
-    // ----------------------------------------------------------------------- \\
+    // SOCKET MAP
 
     if (yes_socket) {
 
@@ -680,9 +608,9 @@ int xdp_ingress(struct xdp_md *ctx){
 
     //bpf_trace_printk("Pkt#: %ld maps!", sizeof("Pkt#: %ld maps!"), packet_number->counter);
 
-      // --------------------------------------------------------------------- \\
-     // ---------------- RESIDUAL COMPUTATION for CHANNEL MAP ----------------- \\
-    // ------------------------------------------------------------------------- \\
+    // | -------------------------------------------- |
+    // | --- RESIDUAL COMPUTATION for CHANNEL MAP --- |
+    // | -------------------------------------------- |
 
     struct all_residual_t *residual = bpf_map_lookup_elem(&residuals_map, &key);
 
@@ -738,7 +666,6 @@ int xdp_ingress(struct xdp_md *ctx){
 
     __u8 miss_j = (IP_map_fd_j == NULL);
 
-    uint64_t tmp_delta_time = 0;
     int64_t SR_channel[LAMBDAS] = {0};
     int64_t SR_socket[LAMBDAS] = {0};
 
@@ -751,8 +678,7 @@ int xdp_ingress(struct xdp_md *ctx){
             for (int i = 0; i < LAMBDAS; i++) {
 
                 supp_dsi->support_dumped_IS[i].SR = (residual->ri[i]) * (residual->rj[i]);
-                supp_dsi->support_dumped_IS[i].t_last_s = my_final_package->my_packet.timestamp_s;
-                supp_dsi->support_dumped_IS[i].t_last_ns = my_final_package->my_packet.timestamp_ns;
+                supp_dsi->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
                 SR_channel[i] = supp_dsi->support_dumped_IS[i].SR;
             }
             bpf_map_update_elem(&IP_map, &(my_support_keys->k_support_ip_i), supp_dsi, BPF_NOEXIST);
@@ -761,14 +687,11 @@ int xdp_ingress(struct xdp_md *ctx){
             // it was already initialized but in the opposite way
             // it has to be just updated
             for (int i = 0; i < LAMBDAS; i++) {
-                decay_factor->delta_time_ns = my_final_package->my_packet.timestamp_ns - IP_map_fd_j->support_dumped_IS[i].t_last_ns;
-                decay_factor->delta_time_s = my_final_package->my_packet.timestamp_s - IP_map_fd_j->support_dumped_IS[i].t_last_s;
-                tmp_delta_time = compute_delta_t_s(decay_factor->delta_time_s, decay_factor->delta_time_ns);
-                decay_factor->my_shift = (my_lambda_p->my_lambda[i] * tmp_delta_time) >> decay_factor->scale_factor_in_logical_shift;
+                decay_factor->delta_time = my_final_package->my_packet.timestamp - IP_map_fd_j->support_dumped_IS[i].t_last;
+                decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
                 
                 IP_map_fd_j->support_dumped_IS[i].SR = (IP_map_fd_j->support_dumped_IS[i].SR >> decay_factor->my_shift) + (residual->ri[i]) * (residual->rj[i]);
-                IP_map_fd_j->support_dumped_IS[i].t_last_s = my_final_package->my_packet.timestamp_s;
-                IP_map_fd_j->support_dumped_IS[i].t_last_ns = my_final_package->my_packet.timestamp_ns;
+                IP_map_fd_j->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
                 SR_channel[i] = IP_map_fd_j->support_dumped_IS[i].SR;
             }
         }
@@ -778,23 +701,20 @@ int xdp_ingress(struct xdp_md *ctx){
         // the stream i has already a tuple
         // and it has to be just updated
         for (int i = 0; i < LAMBDAS; i++) {
-            decay_factor->delta_time_ns = my_final_package->my_packet.timestamp_ns - IP_map_fd_i->support_dumped_IS[i].t_last_ns;
-            decay_factor->delta_time_s = my_final_package->my_packet.timestamp_s - IP_map_fd_i->support_dumped_IS[i].t_last_s;
-            tmp_delta_time = compute_delta_t_s(decay_factor->delta_time_s, decay_factor->delta_time_ns);
-            decay_factor->my_shift = (my_lambda_p->my_lambda[i] * tmp_delta_time) >> decay_factor->scale_factor_in_logical_shift;
+            decay_factor->delta_time = my_final_package->my_packet.timestamp - IP_map_fd_i->support_dumped_IS[i].t_last;
+            decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
             
             IP_map_fd_i->support_dumped_IS[i].SR = (IP_map_fd_i->support_dumped_IS[i].SR >> decay_factor->my_shift) + (residual->ri[i]) * (residual->rj[i]);
-            IP_map_fd_i->support_dumped_IS[i].t_last_s = my_final_package->my_packet.timestamp_s;
-            IP_map_fd_i->support_dumped_IS[i].t_last_ns = my_final_package->my_packet.timestamp_ns;
+            IP_map_fd_i->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
             SR_channel[i] = IP_map_fd_i->support_dumped_IS[i].SR;
 
         }
 
     }
 
-      // --------------------------------------------------------------------- \\
-     // ----------------- RESIDUAL COMPUTATION for SOCKET MAP ----------------- \\
-    // ------------------------------------------------------------------------- \\
+    // | ------------------------------------------- |
+    // | --- RESIDUAL COMPUTATION for SOCKET MAP --- |
+    // | ------------------------------------------- |
 
     if (yes_socket) {
 
@@ -827,54 +747,15 @@ int xdp_ingress(struct xdp_md *ctx){
 
         struct all_support_dumped_IS_t *IPport_map_fd_i = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_i));
         struct all_support_dumped_IS_t *IPport_map_fd_j = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_j));
-        
-/*
-        // if there is no initialization for this stream
-        if (IPport_map_fd_i == NULL) {
-
-            if (IPport_map_fd_j == NULL) {
-                // if there is no tuple even for the reverse stream in our support table, the i stream will be set
-                for (int i = 0; i != NULL && i < LAMBDAS; i++) {
-
-                    supp_dsi->support_dumped_IS[i].SR = (residual->ri_port[i]) * (residual->rj_port[i]);
-                    supp_dsi->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
-
-                }
-
-                bpf_map_update_elem(&IPport_map, &(my_support_keys->k_support_ip_port_i), supp_dsi, BPF_NOEXIST);
-            }
-            else {
-                // it was already initialized but in the opposite way and it has to be updated
-                for (int i = 0; i != NULL && i < LAMBDAS; i++) {
-
-                    IPport_map_fd_j->support_dumped_IS[i].SR = (IPport_map_fd_j->support_dumped_IS[i].SR >> decay_factor->my_shift) + (residual->ri_port[i]) * (residual->rj_port[i]);
-                    IPport_map_fd_j->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
-
-                }
-            }
-
-        } else {
-            // the stream i has already a tuple and it has to be updated
-            for (int i = 0; i != NULL && i < LAMBDAS; i++) {
-
-                IPport_map_fd_i->support_dumped_IS[i].SR = (IPport_map_fd_i->support_dumped_IS[i].SR >> decay_factor->my_shift) + (residual->ri_port[i]) * (residual->rj_port[i]);
-                IPport_map_fd_i->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
-
-            }
-
-        }
-*/
+       
         if (IPport_map_fd_i != NULL) {
             // the stream i has already a tuple and it has to be updated
             for (int i = 0; i < LAMBDAS; i++) {
-                decay_factor->delta_time_ns = my_final_package->my_packet.timestamp_ns - IPport_map_fd_i->support_dumped_IS[i].t_last_ns;
-                decay_factor->delta_time_s = my_final_package->my_packet.timestamp_s - IPport_map_fd_i->support_dumped_IS[i].t_last_s;
-                tmp_delta_time = compute_delta_t_s(decay_factor->delta_time_s, decay_factor->delta_time_ns);
-                decay_factor->my_shift = (my_lambda_p->my_lambda[i] * tmp_delta_time) >> decay_factor->scale_factor_in_logical_shift;
+                decay_factor->delta_time = my_final_package->my_packet.timestamp - IPport_map_fd_i->support_dumped_IS[i].t_last;
+                decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
                 
                 IPport_map_fd_i->support_dumped_IS[i].SR = (IPport_map_fd_i->support_dumped_IS[i].SR >> decay_factor->my_shift) + (residual->ri_port[i]) * (residual->rj_port[i]);
-                IPport_map_fd_i->support_dumped_IS[i].t_last_s = my_final_package->my_packet.timestamp_s;
-                IPport_map_fd_i->support_dumped_IS[i].t_last_ns = my_final_package->my_packet.timestamp_ns;
+                IPport_map_fd_i->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
                 SR_socket[i] = IPport_map_fd_i->support_dumped_IS[i].SR;
             }
         }
@@ -883,14 +764,11 @@ int xdp_ingress(struct xdp_md *ctx){
             if (IPport_map_fd_j != NULL) {
                 // it was already initialized but in the opposite way and it has to be updated
                 for (int i = 0; i < LAMBDAS; i++) {
-                    decay_factor->delta_time_ns = my_final_package->my_packet.timestamp_ns - IPport_map_fd_j->support_dumped_IS[i].t_last_ns;
-                    decay_factor->delta_time_s = my_final_package->my_packet.timestamp_s - IPport_map_fd_j->support_dumped_IS[i].t_last_s;
-                    tmp_delta_time = compute_delta_t_s(decay_factor->delta_time_s, decay_factor->delta_time_ns);
-                    decay_factor->my_shift = (my_lambda_p->my_lambda[i] * tmp_delta_time) >> decay_factor->scale_factor_in_logical_shift;
+                    decay_factor->delta_time = my_final_package->my_packet.timestamp - IPport_map_fd_j->support_dumped_IS[i].t_last;
+                    decay_factor->my_shift = (my_lambda_p->my_lambda[i] * decay_factor->delta_time) >> decay_factor->scale_factor_in_logical_shift;
                     
                     IPport_map_fd_j->support_dumped_IS[i].SR = (IPport_map_fd_j->support_dumped_IS[i].SR >> decay_factor->my_shift) + (residual->ri_port[i]) * (residual->rj_port[i]);
-                    IPport_map_fd_j->support_dumped_IS[i].t_last_s = my_final_package->my_packet.timestamp_s;
-                    IPport_map_fd_j->support_dumped_IS[i].t_last_ns = my_final_package->my_packet.timestamp_ns;
+                    IPport_map_fd_j->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
                     SR_socket[i] = IPport_map_fd_j->support_dumped_IS[i].SR;
                 }
 
@@ -900,8 +778,7 @@ int xdp_ingress(struct xdp_md *ctx){
                 for (int i = 0; i < LAMBDAS; i++) {
 
                     supp_dsi->support_dumped_IS[i].SR = (residual->ri_port[i]) * (residual->rj_port[i]);
-                    supp_dsi->support_dumped_IS[i].t_last_s = my_final_package->my_packet.timestamp_s;
-                    supp_dsi->support_dumped_IS[i].t_last_ns = my_final_package->my_packet.timestamp_ns;
+                    supp_dsi->support_dumped_IS[i].t_last = my_final_package->my_packet.timestamp;
                     SR_socket[i] = supp_dsi->support_dumped_IS[i].SR;
                 }
 
@@ -937,9 +814,9 @@ int xdp_ingress(struct xdp_md *ctx){
     unsigned long int b = 0;
 
 
-      // --------------------------------------------------------------------- \\
-     // ----------------- FEATURES COMPUTATION for MAC-IP MAP ----------------- \\
-    // ------------------------------------------------------------------------- \\
+    // | ------------------------------------------- |
+    // | --- FEATURES COMPUTATION for MAC-IP MAP --- |
+    // | ------------------------------------------- |
 
     mi_dsi_fd = bpf_map_lookup_elem(&MI_map, &(my_keys->k_mi));
 
@@ -960,9 +837,9 @@ int xdp_ingress(struct xdp_md *ctx){
 
     //bpf_trace_printk("Pkt#: %ld MAC-IP featured", sizeof("Pkt#: %ld MAC-IP featured"), packet_number->counter);
 
-      // --------------------------------------------------------------------- \\
-     // ------------- FEATURES COMPUTATION for CHANNEL JITTER MAP ------------- \\
-    // ------------------------------------------------------------------------- \\
+    // | --------------------------------------------------- |
+    // | --- FEATURES COMPUTATION for CHANNEL JITTER MAP --- |
+    // | --------------------------------------------------- |
 
     channel_jitter_dsi_fd = bpf_map_lookup_elem(&channel_jitter_map, &(my_keys->k_c_j));
 
@@ -983,9 +860,9 @@ int xdp_ingress(struct xdp_md *ctx){
 
     //bpf_trace_printk("Feature computation JITTER ok\n");
 
-      // --------------------------------------------------------------------- \\
-     // ----------------- FEATURES COMPUTATION for SOCKET MAP ----------------- \\
-    // ------------------------------------------------------------------------- \\
+    // | ------------------------------------------- |
+    // | --- FEATURES COMPUTATION for SOCKET MAP --- |
+    // | ------------------------------------------- |
 
     if (yes_socket) {
 
@@ -993,8 +870,8 @@ int xdp_ingress(struct xdp_md *ctx){
         struct all_dumped_IS_t *socket_stream_j = bpf_map_lookup_elem(&socket_map, &(my_support_keys->k_support_ip_port_j));
         __u8 no_stream_j = 0;
 
-        struct all_support_dumped_IS_t *IPport_map_fd_i = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_i));
-        struct all_support_dumped_IS_t *IPport_map_fd_j = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_j));
+        //struct all_support_dumped_IS_t *IPport_map_fd_i = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_i));
+        //struct all_support_dumped_IS_t *IPport_map_fd_j = bpf_map_lookup_elem(&IPport_map, &(my_support_keys->k_support_ip_port_j));
 
         if (socket_stream_j == NULL)
             no_stream_j = 1;
@@ -1013,12 +890,12 @@ int xdp_ingress(struct xdp_md *ctx){
         
             my_mean_and_std_dev->mean_i = socket_dsi_fd->dumped_IS[i].LS / socket_dsi_fd->dumped_IS[i].w;
 
-            my_mean_and_std_dev->std_dev_i = squareRoot(socket_dsi_fd->dumped_IS[i].SS / socket_dsi_fd->dumped_IS[i].w, my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, 0);
+            my_mean_and_std_dev->std_dev_i = sumdiff(socket_dsi_fd->dumped_IS[i].SS / socket_dsi_fd->dumped_IS[i].w, my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, 0);
             
             if (no_stream_j)
                 my_mean_and_std_dev->std_dev_j = 0;
             else
-                my_mean_and_std_dev->std_dev_j = squareRoot(socket_stream_j->dumped_IS[i].SS / socket_stream_j->dumped_IS[i].w, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 0);
+                my_mean_and_std_dev->std_dev_j = sumdiff(socket_stream_j->dumped_IS[i].SS / socket_stream_j->dumped_IS[i].w, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 0);
             
             a = socket_dsi_fd->dumped_IS[i].SS / socket_dsi_fd->dumped_IS[i].w;
             b = socket_dsi_fd->dumped_IS[i].LS / socket_dsi_fd->dumped_IS[i].w * socket_dsi_fd->dumped_IS[i].LS / socket_dsi_fd->dumped_IS[i].w;
@@ -1035,10 +912,10 @@ int xdp_ingress(struct xdp_md *ctx){
             //2D
             
             // Magnitude = sqrt( mean_i^2 + mean_j^2 )
-            my_final_package->my_features.packet_features[i].socket_2D.magnitude = squareRoot(my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 1);
+            my_final_package->my_features.packet_features[i].socket_2D.magnitude = sumdiff(my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 1);
             
             // Radius = sqrt( var_i^2 + var_j^2 )
-            my_final_package->my_features.packet_features[i].socket_2D.radius = squareRoot(my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_i, my_mean_and_std_dev->std_dev_j * my_mean_and_std_dev->std_dev_j, 1);
+            my_final_package->my_features.packet_features[i].socket_2D.radius = sumdiff(my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_i, my_mean_and_std_dev->std_dev_j * my_mean_and_std_dev->std_dev_j, 1);
             
             // Approximated Covariance = SRij / (wi + wj)
             if (SR_socket[i] >= 0) {
@@ -1060,14 +937,9 @@ int xdp_ingress(struct xdp_md *ctx){
             // Correlation Coefficient = Approx.Cov / (std_dev_i * std_dev_j)
             if (my_mean_and_std_dev->std_dev_j == 0 || my_mean_and_std_dev->std_dev_i == 0)
                 my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = 0;
+
             else {
                 my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = (my_final_package->my_features.packet_features[i].socket_2D.aprx_cov) / (my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_j);
-                
-                //if (my_final_package->my_features.packet_features[i].socket_2D.corr_coeff > 100000)
-                //    my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = 100000;
-
-                //if (my_final_package->my_features.packet_features[i].socket_2D.corr_coeff < -100000)
-                //    my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = -100000;
                 
             }
         }
@@ -1091,9 +963,9 @@ int xdp_ingress(struct xdp_md *ctx){
 
     //bpf_trace_printk("Feature computation SOCKET ok\n");
 
-      // --------------------------------------------------------------------- \\
-     // ---------------- FEATURES COMPUTATION for CHANNEL MAP ----------------- \\
-    // ------------------------------------------------------------------------- \\
+    // | -------------------------------------------- |
+    // | --- FEATURES COMPUTATION for CHANNEL MAP --- |
+    // | -------------------------------------------- |
 
     channel_dsi_fd = bpf_map_lookup_elem(&channel_map, &(my_keys->k_c));
 
@@ -1103,108 +975,81 @@ int xdp_ingress(struct xdp_md *ctx){
     }
 
     struct all_dumped_IS_t *channel_stream_j = bpf_map_lookup_elem(&channel_map, &(my_support_keys->k_support_ip_j));
+    __u8 no_stream_j = 0;
 
-    if (channel_stream_j == NULL) {
+    if (channel_stream_j == NULL)
+        no_stream_j = 1;
+
+    for (int i = 0; i < LAMBDAS; i++) {
+
+        //bpf_trace_printk("Computing features for CHANNEL", sizeof("Computing features for CHANNEL"), 0);
+
+        a = channel_dsi_fd->dumped_IS[i].SS / channel_dsi_fd->dumped_IS[i].w;
+        b = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w * channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
         
-        for (int i = 0; i < LAMBDAS; i++) {
-
-            a = channel_dsi_fd->dumped_IS[i].SS / channel_dsi_fd->dumped_IS[i].w;
-            b = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w * channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
-            
+        if (no_stream_j)
             my_mean_and_std_dev->mean_j = 0;
-            
-            my_mean_and_std_dev->mean_i = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
-            my_mean_and_std_dev->std_dev_i = squareRoot(channel_dsi_fd->dumped_IS[i].SS / channel_dsi_fd->dumped_IS[i].w, my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, 0);
-        
-            //1D
-            // Weight
-            my_final_package->my_features.packet_features[i].channel_1D.w = channel_dsi_fd->dumped_IS[i].w;
-            // Mean = LS/w
-            my_final_package->my_features.packet_features[i].channel_1D.mean = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
-            // Standard Deviation = sqrt( abs(SS/w - (LS/w)^2) )
-            my_final_package->my_features.packet_features[i].channel_1D.std_dev = a < b ? (b - a) : (a - b);
-            
-            //2D
-            // Magnitude = sqrt( mean_i^2 + mean_j^2 )
-            my_final_package->my_features.packet_features[i].channel_2D.magnitude = squareRoot(my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 1);
-            
-            // Radius = sqrt( var_i^2 + var_j^2 )
-            my_final_package->my_features.packet_features[i].channel_2D.radius = squareRoot(my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_i, my_mean_and_std_dev->std_dev_j * my_mean_and_std_dev->std_dev_j, 1);
-            
-            // Approximated Covariance = SRij / (wi + wj)
-            if (SR_channel[i] >= 0) {
-
-                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long) SR_channel[i]) / channel_dsi_fd->dumped_IS[i].w;
-            }
-            else {
-
-                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long)(-1 * SR_channel[i])) / channel_dsi_fd->dumped_IS[i].w;
-                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = -1 * ((long int) my_final_package->my_features.packet_features[i].channel_2D.aprx_cov);
-            }
-
-            // Correlation Coefficient = Approx.Cov / (std_dev_i * std_dev_j)
-            if (my_mean_and_std_dev->std_dev_j == 0 || my_mean_and_std_dev->std_dev_i == 0)
-                
-                my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = 0;
-            
-            else {
-                my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = (my_final_package->my_features.packet_features[i].channel_2D.aprx_cov) / (my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_j);
-                
-            }
-        }
-
-    }
-    else {
-
-        for (int i = 0; i < LAMBDAS; i++) {
-
-            a = channel_dsi_fd->dumped_IS[i].SS / channel_dsi_fd->dumped_IS[i].w;
-            b = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w * channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
-            
+        else
             my_mean_and_std_dev->mean_j = channel_stream_j->dumped_IS[i].LS / channel_stream_j->dumped_IS[i].w;
-            
-            my_mean_and_std_dev->mean_i = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
-            my_mean_and_std_dev->std_dev_i = squareRoot(channel_dsi_fd->dumped_IS[i].SS / channel_dsi_fd->dumped_IS[i].w, my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, 0);
-            
-            //1D
-            // Weight
-            my_final_package->my_features.packet_features[i].channel_1D.w = channel_dsi_fd->dumped_IS[i].w;
-            // Mean = LS/w
-            my_final_package->my_features.packet_features[i].channel_1D.mean = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
-            // Standard Deviation = sqrt( abs(SS/w - (LS/w)^2) )
-            my_final_package->my_features.packet_features[i].channel_1D.std_dev = a < b ? (b - a) : (a - b);
-            
-            //2D
-            // Magnitude = sqrt( mean_i^2 + mean_j^2 )
-            my_final_package->my_features.packet_features[i].channel_2D.magnitude = squareRoot(my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 1);
-            
-            // Radius = sqrt( var_i^2 + var_j^2 )
-            my_final_package->my_features.packet_features[i].channel_2D.radius = squareRoot(my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_i, my_mean_and_std_dev->std_dev_j * my_mean_and_std_dev->std_dev_j, 1);
-            
-            // Approximated Covariance = SRij / (wi + wj)
-            if (SR_channel[i] >= 0) {
-                
-                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long) SR_channel[i]) / (channel_dsi_fd->dumped_IS[i].w + channel_stream_j->dumped_IS[i].w);
-                
-            }
-            else {
-                
-                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long)(-1 * SR_channel[i])) / (channel_dsi_fd->dumped_IS[i].w + channel_stream_j->dumped_IS[i].w);
-                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = -1 * ((long int) my_final_package->my_features.packet_features[i].channel_2D.aprx_cov);
-            }
+    
+        my_mean_and_std_dev->mean_i = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
 
-            // Correlation Coefficient = Approx.Cov / (std_dev_i * std_dev_j)
-            if (my_mean_and_std_dev->std_dev_j == 0 || my_mean_and_std_dev->std_dev_i == 0)
-                
-                my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = 0;
+        my_mean_and_std_dev->std_dev_i = sumdiff(channel_dsi_fd->dumped_IS[i].SS / channel_dsi_fd->dumped_IS[i].w, my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, 0);
+        
+        if (no_stream_j)
+            my_mean_and_std_dev->std_dev_j = 0;
+        else
+            my_mean_and_std_dev->std_dev_j = sumdiff(channel_stream_j->dumped_IS[i].SS / channel_stream_j->dumped_IS[i].w, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 0);
+        
+        //1D
+        // Weight
+        my_final_package->my_features.packet_features[i].channel_1D.w = channel_dsi_fd->dumped_IS[i].w;
+        // Mean = LS/w
+        my_final_package->my_features.packet_features[i].channel_1D.mean = channel_dsi_fd->dumped_IS[i].LS / channel_dsi_fd->dumped_IS[i].w;
+        // Standard Deviation = sqrt( abs(SS/w - (LS/w)^2) )
+        my_final_package->my_features.packet_features[i].channel_1D.std_dev = a < b ? (b - a) : (a - b);
+        
+        //2D
+        // Magnitude = sqrt( mean_i^2 + mean_j^2 )
+        my_final_package->my_features.packet_features[i].channel_2D.magnitude = sumdiff(my_mean_and_std_dev->mean_i * my_mean_and_std_dev->mean_i, my_mean_and_std_dev->mean_j * my_mean_and_std_dev->mean_j, 1);
+        
+        // Radius = sqrt( var_i^2 + var_j^2 )
+        my_final_package->my_features.packet_features[i].channel_2D.radius = sumdiff(my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_i, my_mean_and_std_dev->std_dev_j * my_mean_and_std_dev->std_dev_j, 1);
+        
+        // Approximated Covariance = SRij / (wi + wj)
+        if (SR_channel[i] >= 0) {
+            if (no_stream_j)
+                    my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long) SR_channel[i]) / channel_dsi_fd->dumped_IS[i].w;
+                else
+                    my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long) SR_channel[i]) / (channel_dsi_fd->dumped_IS[i].w + channel_stream_j->dumped_IS[i].w);
             
-            else {
-                
-                my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = (my_final_package->my_features.packet_features[i].channel_2D.aprx_cov) / (my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_j);
-            }
+        }
+        else {
+            if (no_stream_j)
+                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long)(-1 * SR_channel[i])) / channel_dsi_fd->dumped_IS[i].w;
+            else
+                my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = ((unsigned long)(-1 * SR_channel[i])) / (channel_dsi_fd->dumped_IS[i].w + channel_stream_j->dumped_IS[i].w);
+            
+            my_final_package->my_features.packet_features[i].channel_2D.aprx_cov = -1 * ((long int) my_final_package->my_features.packet_features[i].channel_2D.aprx_cov);
         }
 
+        // Correlation Coefficient = Approx.Cov / (std_dev_i * std_dev_j)
+        if (my_mean_and_std_dev->std_dev_j == 0 || my_mean_and_std_dev->std_dev_i == 0)
+            my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = 0;
+
+            else {
+            my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = (my_final_package->my_features.packet_features[i].channel_2D.aprx_cov) / (my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_j);
+
+        }
     }
 
-    return XDP_PASS;   // We don't care about the packet
+    //bpf_trace_printk("Pkt#: %ld featured!", sizeof("Pkt#: %ld featured!"), packet_number->counter);
+
+    //bpf_trace_printk("\n", sizeof("\n"), 0);
+    //bpf_trace_printk("FINITO\n");
+    //unsigned long original_time = my_final_package->my_packet.timestamp;
+    //unsigned long final_time = bpf_ktime_get_ns() - original_time;
+    //bpf_trace_printk("Pkt#: %ld - TEMPO TOTALE: %ld", sizeof("TEMPO TOTALE: %ld"), packet_number->counter, final_time);
+    //bpf_trace_printk("Pkt#: %ld - TEMPO TOTALE: %ld", sizeof("Pkt#: %ld - TEMPO TOTALE: %ld"), packet_number->counter, final_time);
+    return XDP_PASS;
 }

@@ -68,12 +68,12 @@ ATTACKS = {
 }
 
 # PARAMETERS
-# Limits to the number of packets to process [ useless tho... ]
+# Limits to the number of packets to process
 packet_limit = np.inf
 # KitNET settings
 # Maximum number of AutoEncoders in the ensemble layer
 max_AutoEncoders = 10
-# Training must be done on clean traffic [ Mirai.pcap first 70K packets are fine ]
+# Training must be done on clean traffic
 # Grace period is the sum of the packets used to train the feature mapping [ FM ] and the anomaly detector [ AD ]
 FM_grace = 5000
 AD_grace = 50000
@@ -141,7 +141,6 @@ def run_kitsune(attack_name):
                 else:
                     detection_progress = current_packet - FM_grace - AD_grace
                     progress.update(DE_task, completed=detection_progress)
-                    #features = [-1 if np.isnan(x) else int(x) for x in features]
                     # Predicts the nature of the packets after the training phases
                     if rmse >= kitsune.AnomDetector.threshold:
                         # Stores the prediction and the flowID of the packet as a tuple
@@ -154,7 +153,7 @@ def run_kitsune(attack_name):
         stop = time.time()
         print(f"\033[90mElapsed time : {(stop - start) / 60:.6f} minutes\033[0m")
         # Saves the predicted labels in an external .csv file for further processing
-        csv_path =  str(Path(f"~/knad_final/{attack_name}/{attack_name}_predictions_noroot_ebpf.csv").expanduser())
+        csv_path = str(Path(f"~/knad_final/{attack_name}/{attack_name}_predictions_noroot_ebpf.csv").expanduser())
         print(f"\033[90mSaving predicted labels to {csv_path}\033[0m")
         pd.DataFrame(predicted_labels, columns=['KitNET Predictions', 'FlowIDs']).to_csv(csv_path, index=False)
         print("\033[1;92mDone\033[0m\n")

@@ -4,6 +4,10 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 import numpy as np
 
+'''
+Print the distribution of Hamming distance across all attacks
+'''
+
 ATTACKS = {
     "Active Wiretap": {
         "hd_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/active_wiretap_flow_labels_hamming.csv"
@@ -35,10 +39,15 @@ ATTACKS = {
 }
 
 dfs = []
+
 for a in ATTACKS:
     
+    # Read the CSVs with (flow_ids, label, HD)
     df = pd.read_csv(str(Path(ATTACKS[a]["hd_path"]).expanduser()))
+
     df["attack"] = a
+
+    # mapping the two classes as malicious and benign
     df["class"] = df["label"].map({
         1: "Malicious",
         0: "Benign"
@@ -54,8 +63,9 @@ df_all = df_all.dropna(subset=["hamming_distance", "class"])
 sns.set_theme(style="whitegrid")
 
 fig, ax = plt.subplots(figsize=(13, 7))
-#fig, ax = plt.subplots(figsize=(7.2, 3.6))
 
+# Create violin plots for every attack splitting malicious from benign packets
+# locating them from 0 to 1 depending by their HD
 sns.violinplot(
     data=df_all,
     x="attack",
@@ -122,6 +132,7 @@ for i, dataset in enumerate(dataset_order):
             linewidth=1.5
         )
 
+# The LOO threshold reported as a red horizontal line
 threshold = 0.175
 
 ax.axhline(
@@ -134,8 +145,6 @@ ax.axhline(
 
 ax.set_xlabel("")
 ax.set_ylabel("")
-
-#ax.set_title("Hamming Distance Distribution Across Attack Datasets")
 
 ax.legend(
     #title="class",

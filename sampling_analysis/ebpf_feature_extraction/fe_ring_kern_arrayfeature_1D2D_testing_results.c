@@ -1,5 +1,6 @@
 /*
-bpftool btf dump file /sys/kernel/btf/vmlinux format c > vmlinux.h
+    To collect the vmlinux.h from your machine
+    bpftool btf dump file /sys/kernel/btf/vmlinux format c > vmlinux.h
 */
 
 #include "vmlinux.h"
@@ -53,33 +54,6 @@ static unsigned long sumdiff(unsigned long a, unsigned long b, short sign) {
     return n;
 }
 
-/*
-static __always_inline uint8_t* mac_to_ipv6_id(const __u8 mac[6], __u8 addr[16]) {
-    // Synthetic MAC namespace: fd00:0000:0000:0000:0000::/80
-
-    addr[0] = 0xfd;
-    addr[1] = 0x00;
-
-    addr[2] = 0;
-    addr[3] = 0;
-    addr[4] = 0;
-    addr[5] = 0;
-    addr[6] = 0;
-    addr[7] = 0;
-    addr[8] = 0;
-    addr[9] = 0;
-
-    // Last 48 bits contain the original MAC
-    addr[10] = mac[0];
-    addr[11] = mac[1];
-    addr[12] = mac[2];
-    addr[13] = mac[3];
-    addr[14] = mac[4];
-    addr[15] = mac[5];
-
-    return addr;
-}
-*/
 // Support function to insert a tuple related to 1D statistics when it is not present
 static __always_inline void insert_tuple(struct all_dumped_IS_t my_all_dsi, __u8 map, struct packet_infos_t my_packet, struct all_key_t *my_keys) {
 
@@ -191,6 +165,7 @@ int xdp_ingress(struct xdp_md *ctx){
     void *data = (void *)(long)ctx->data;
     void *data_end = (void *)(long)ctx->data_end;
 
+    // Packet size used as base for feature computation
     my_final_package->my_packet.pkt_len = data_end - data;
 
     // To store packet counter and the amount of bytes collected
@@ -211,7 +186,7 @@ int xdp_ingress(struct xdp_md *ctx){
     // it's like (my_pointers->eth + sizeof(struct ethhdr))
     // (void *) to avoid annoying warning with the compiler due to
     // data_end has to be void * because at the beginning
-    // it's not possible to anticipate the exact size of the pkt
+    // it's not possible to predict the exact size of the pkt
     // and as consequence, the pkt type
     if ((void *)(my_pointers->eth + 1) > data_end){
         bpf_trace_printk("ETH malformattato %d\n", sizeof("ETH malformattato\n"), 0);
@@ -247,6 +222,7 @@ int xdp_ingress(struct xdp_md *ctx){
         my_final_package->my_packet.dport = 2;
         my_final_package->my_packet.src_ip.v4 = arph->ar_spa;
         my_final_package->my_packet.dst_ip.v4 = arph->ar_tpa;
+
     } else if (my_final_package->my_packet.eth_proto == ETH_P_IP){ // case: IPv4
         
         my_pointers->iph = data + sizeof(struct ethhdr);
@@ -255,11 +231,11 @@ int xdp_ingress(struct xdp_md *ctx){
             bpf_trace_printk("IP malformattato\n", sizeof("IP malformattato\n"), 0);
             return XDP_DROP;
         }
+
         multipurpose_pointer = my_pointers->iph;
         my_final_package->my_packet.src_ip.v4 = ((struct iphdr *) multipurpose_pointer)->saddr;
         my_final_package->my_packet.dst_ip.v4 = ((struct iphdr *) multipurpose_pointer)->daddr;
         my_final_package->my_packet.IPType = 0;
-        //my_final_package->my_packet.pkt_len = bpf_ntohs(((struct iphdr *) multipurpose_pointer)->tot_len);
         my_final_package->my_packet.ip_proto = ((struct iphdr *) multipurpose_pointer)->protocol;
 
         if (my_final_package->my_packet.ip_proto == IPPROTO_ICMP) { // case: ICMP
@@ -312,7 +288,6 @@ int xdp_ingress(struct xdp_md *ctx){
 
         __builtin_memcpy(my_final_package->my_packet.src_ip.v6, ((struct ipv6hdr *) multipurpose_pointer)->saddr.in6_u.u6_addr8, 16);
         __builtin_memcpy(my_final_package->my_packet.dst_ip.v6, ((struct ipv6hdr *) multipurpose_pointer)->daddr.in6_u.u6_addr8, 16);
-        //__builtin_memcpy(my_packet.dst_ip.v6, ip6h->daddr.in6_u, 16);
         my_final_package->my_packet.IPType = 1;
         
         // Checking the next header field to identify the transport layer protocol
@@ -330,8 +305,6 @@ int xdp_ingress(struct xdp_md *ctx){
 
             my_final_package->my_packet.sport = bpf_ntohs(((struct tcphdr *) multipurpose_pointer)->source);
             my_final_package->my_packet.dport = bpf_ntohs(((struct tcphdr *) multipurpose_pointer)->dest);
-            //my_final_package->my_packet.sport = bpf_ntohs(tcph->source);
-            //my_final_package->my_packet.dport = bpf_ntohs(tcph->dest);
 
         } else if (my_final_package->my_packet.ip_proto == IPPROTO_UDP) {
 
@@ -399,6 +372,7 @@ int xdp_ingress(struct xdp_md *ctx){
 
     }
 
+    // To debug the CPU core
     packet_number->processor = bpf_get_smp_processor_id();
 
     // First packet
@@ -549,7 +523,7 @@ int xdp_ingress(struct xdp_md *ctx){
 
     // Everything is multiplied by 17592 due to the not presence of floating point
     // while considering nanoseconds as unit measure 
-    //  5    3   1   0.1   0.01
+    //  5      3     1     0.1     0.01
     //  87960  52776 17592 1759    175
     // corresponding to a 44 binary shifts
     my_lambda_p->my_lambda[0] = 175;
@@ -692,7 +666,6 @@ int xdp_ingress(struct xdp_md *ctx){
 
     __u8 miss_j = (IP_map_fd_j == NULL);
 
-    //uint64_t tmp_delta_time = 0;
     int64_t SR_channel[LAMBDAS] = {0};
     int64_t SR_socket[LAMBDAS] = {0};
 

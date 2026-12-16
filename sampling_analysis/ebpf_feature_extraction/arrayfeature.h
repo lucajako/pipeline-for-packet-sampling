@@ -1,6 +1,10 @@
 #ifndef ARRAYFEATURE_H
 #define ARRAYFEATURE_H
 
+/*
+    To store the features for the eBPF vs Kitsune features comparsion
+ */
+
 //IPv4 -> 4 bytes
 //IPv6 -> 16 bytes
 //MAC -> 6 bytes
@@ -18,4 +22,4 @@ struct {
     __uint(max_entries, 4194304);
 } arrayfeature SEC(".maps");
 
-#endif // ARRAYFEATURE_H
+#endif

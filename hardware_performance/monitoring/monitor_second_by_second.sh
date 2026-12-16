@@ -71,7 +71,7 @@ get_bpf_field() {
   }'
 }
 
-# Optional external logs from sysstat.
+# Optional external logs from sysstat
 if command -v mpstat >/dev/null 2>&1; then
   LC_ALL=C mpstat -P "$CPU" 1 "$DUR" > "$OUTDIR/mpstat_cpu${CPU}.txt" &
   MPSTAT_PID=$!
@@ -80,13 +80,13 @@ else
 fi
 
 if command -v pidstat >/dev/null 2>&1; then
-  LC_ALL=C pidstat -h -u -r -w -C "iperf3|python3|ids|bcc|loader|collector" 1 "$DUR" > "$OUTDIR/pidstat.txt" &
+  LC_ALL=C pidstat -h -u -r -w -C "iperf3|python3|ids|loader|collector" 1 "$DUR" > "$OUTDIR/pidstat.txt" &
   PIDSTAT_PID=$!
 else
   PIDSTAT_PID=""
 fi
 
-# Optional hardware counters. Comment this out if it is too intrusive.
+# Optional hardware counters
 if command -v perf >/dev/null 2>&1; then
   perf stat -C "$CPU" -I 1000 \
     -e cycles,instructions,context-switches,cache-misses \

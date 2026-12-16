@@ -72,23 +72,22 @@ ATTACKS = {
 
 def analyze_eligibility(gt_packets, kitnet_prediction, sampled_packets):
     
-    gt = gt_packets#.set_index("index")
-    kit_pred = kitnet_prediction#.set_index("index")
+    gt = gt_packets
+    kit_pred = kitnet_prediction
 
     gt = gt[55000:].reset_index(drop=True).reset_index(names="index")
     kit_pred = kit_pred.reset_index(drop=True).reset_index(names="index")
 
-    #print(gt)
     # All sampled packet indices
     sampled_ids = pd.Index(sampled_packets["index"])
 
     assert gt.index[0] == kit_pred.index[0] == 0, "GT and KitNET predictions must start at index 0"
     assert gt.index.equals(kit_pred.index), "GT and KitNET indices are not aligned"
     assert sampled_ids.isin(gt.index).all(), "Some sampled indices are missing from GT"
-
     assert len(gt) == len(kit_pred), "GT and KitNET have different lengths"
 
     # First sampled packet of each flow, including warmup
+    # storing the location of those packets
     first_sample_gt = (
         gt.loc[
             gt["index"].isin(sampled_ids),
@@ -114,7 +113,7 @@ def analyze_eligibility(gt_packets, kitnet_prediction, sampled_packets):
     gt["first_sample"] = gt["first_sample"].fillna(np.inf)
     kit_pred["first_sample"] = kit_pred["first_sample"].fillna(np.inf)
 
-    # first similarity index
+    # First similarity index
     predictions_gt = gt.loc[sampled_ids, "label"]
     predictions_kit_pred = kit_pred.loc[sampled_ids, "KitNET Predictions"]
 
@@ -137,12 +136,13 @@ def analyze_eligibility(gt_packets, kitnet_prediction, sampled_packets):
     if first_similarity_index_kit_pred is not None:
         first_similarity_index_kit_pred += 1
 
-    #print(f"First similarity index kit_pred: {first_similarity_index_kit_pred}; Total attack pkts: {len(kit_pred)}")
-
+    # Packets post warm-up threshold have an index greater or equal than
+    # the first similarity index + 1
     gt["post"] = gt["index"] >= first_similarity_index_gt
     kit_pred["post"] = kit_pred["index"] >= first_similarity_index_kit_pred
 
     # Eligible before the sampling decision
+    # a post packet AND before the first_simple
     gt["eligible"] = (
         gt["post"]
         & (gt["index"] <= gt["first_sample"])
@@ -152,10 +152,11 @@ def analyze_eligibility(gt_packets, kitnet_prediction, sampled_packets):
         & (kit_pred["index"] <= kit_pred["first_sample"])
     )
 
+    # Sampled packets
     gt["sampled"] = gt["index"].isin(sampled_ids)
     kit_pred["sampled"] = kit_pred["index"].isin(sampled_ids)
 
-    # Directly selected by similarity
+    # Directly selected by similarity -> eligible + sampled
     gt["similarity_sampled"] = gt["eligible"] & gt["sampled"]
     kit_pred["similarity_sampled"] = kit_pred["eligible"] & kit_pred["sampled"]
 
@@ -169,6 +170,7 @@ def analyze_eligibility(gt_packets, kitnet_prediction, sampled_packets):
     )
     
     # Subsequent adaptive samples from these flows
+    # -> sampled + flow activated by similarity + index post first sampling
     gt["adaptive_after_similarity"] = (
         gt["sampled"]
         & gt["flow_id"].isin(sim_flows_gt)
@@ -190,7 +192,7 @@ def main(iterations):
 
         print(f"Running opportunity similarity analysis for {a} attack leveraging eBPF with p0 = 1")
         
-        pred = pd.read_csv(str(Path(ATTACKS[a]["prediction_ebpf"]).expanduser()))#["KitNET Predictions"]["FlowIDs"]
+        pred = pd.read_csv(str(Path(ATTACKS[a]["prediction_ebpf"]).expanduser()))
         gt = pd.read_csv(str(Path(ATTACKS[a]["gt"]).expanduser()))
         df = pd.read_csv(str(Path(ATTACKS[a]["list_pkts_sampled_ebpf"]).expanduser()))
 
@@ -204,6 +206,7 @@ def main(iterations):
             if rate not in sampled_packets:
                 sampled_packets[rate] = {}
 
+            # the entire list of sampled packets at that rate and iteration
             sampled_packets[rate][iteration] = pd.DataFrame(
                 json.loads(row.as3_amp_exp_10_list_of_pkts),
                 columns=["index", "as3_prob", "uniform_prob"]

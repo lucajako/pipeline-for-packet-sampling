@@ -3,6 +3,10 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 
+'''
+Compute prediction based on the Hamming distance 
+'''
+
 ATTACKS = {
     "active_wiretap": {
         "flow_labels_hamming_path": "~/pipeline-for-packet-sampling/sampling_analysis/AS3_threshold/flow_labels_hamming/active_wiretap_flow_labels_hamming.csv",
@@ -44,6 +48,8 @@ ATTACKS = {
 
 THRESHOLDS = [0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4, 0.425, 0.45, 0.475, 0.5]
 
+# retrieve per-packet and per-flow gt labels and hamming distance
+# to measure the per-packet and per-flow prediction
 def compute_metrics_by_threshold(a):
 
     flows_labels_hammings = pd.read_csv(str(Path(ATTACKS[a]["flow_labels_hamming_path"]).expanduser()))
@@ -58,8 +64,12 @@ def compute_metrics_by_threshold(a):
 
     flow_true_label_dict = dict(zip(per_flow_flow_ids, per_flow_labels))
     
-    unique_flow_ids = list(dict.fromkeys(flow_id for flow_id in flow_ids
-            if flow_id is not None))
+    unique_flow_ids = list(
+        dict.fromkeys(
+            flow_id for flow_id in flow_ids
+            if flow_id is not None
+        )
+    )
     
     outcomes = []
 
@@ -67,12 +77,20 @@ def compute_metrics_by_threshold(a):
 
         print(f"Threshold: {th}")
         print("Per-packet metrics")
+        
         # packet-level predictions
+
+        # packets malicious depending on the threshold 
         threshold_labels = hamming_distance <= th
 
+        # remove NANs
         valid = ~np.isnan(hamming_distance)
 
+        # GT values for packets with no null hamming distance
         true_labels = labels[valid]
+
+        # packets with a Hamming distance minor than the current threshold
+        # are considered malicious (with a Hamming distance not null)
         predictions = threshold_labels[valid]
         
         tp = np.sum((predictions == 1) & (true_labels == 1))
@@ -88,13 +106,20 @@ def compute_metrics_by_threshold(a):
         fp_flow = 0
 
         print("Per-flow metrics")
+
         for ufi in unique_flow_ids:
+
+            # retrieve the indexes of packets with the current flow id
+            # that have been considered for the analysis
             indexes = (flow_ids == ufi) & valid
 
             if not np.any(indexes):
                 continue
 
+            # if at least one 1 is found the prediction stands for malicious
             flow_pred = np.any(threshold_labels[indexes])
+            
+            # GT taken from our previous computed per-flow TL
             flow_label = bool(flow_true_label_dict[ufi])
 
             if flow_pred and flow_label:
@@ -138,7 +163,7 @@ def main():
         print(f"Analyzing dataset: {args.attack}\n")
         compute_metrics_by_threshold(args.attack)
     else:
-        print("error...")
+        print("error...write the name of a valid attack: python3 metrics_by_threshold.py -a <attack_name>")
 
     return
 

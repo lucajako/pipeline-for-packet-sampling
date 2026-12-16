@@ -123,7 +123,6 @@ def operation_problem(a, ebpf):
     ns_sampled_pkt_pr_1 = df[df["rate"] == 1]["ns_sampled_pkt"].mean()
     ns_hba_pr_1 = df[df["rate"] == 1]["ns_hba"].mean()
     ns_hf1_pr_1 = df[df["rate"] == 1]["ns_hf1"].mean()
-    #ns_hacc_pr_1 = df[df["rate"] == 1]["ns_hacc"].mean()
     ns_hrec_pr_1 = df[df["rate"] == 1]["ns_hrec"].mean()
     ns_hpre_pr_1 = df[df["rate"] == 1]["ns_hpre"].mean()
     ns_hfpr_pr_1 = df[df["rate"] == 1]["ns_hfpr"].mean()
@@ -238,19 +237,6 @@ def plot_metrics(a, ebpf, iterations):
             "linewidth":2,
             "color": "#FB1745",
         },
-        #"AS3 α=0.5": {
-        #    "sampled_pkt": "as3_05_sampled_pkt",
-        #    "hba": "as3_05_hba",
-        #    "hf1": "as3_05_hf1",
-        #    "hacc": "as3_05_hacc",
-        #    "hrec": "as3_05_hrec",
-        #    "hpre": "as3_05_hpre",
-        #    "hfpr": "as3_05_hfpr",
-        #    "marker": "x",
-        #    "linestyle": "-",
-        #    "linewidth": 2,
-        #    "color": "#BDAB05"
-        #},
         "AS": {
             "sampled_pkt": "as3_exp_1_sampled_pkt",
             "hba": "as3_exp_1_hba",
@@ -319,8 +305,6 @@ def plot_metrics(a, ebpf, iterations):
             "color": "#34C759"
         },
     }
-
-    #plot.figure(figsize=(10, 6))
     
     plt.rcParams.update({"font.size": 18})
 
@@ -439,7 +423,7 @@ def compute_outcomes(a, ebpf, iterations):
         writer.writerows(csv_outcome)
 
 def secure_division(a,b):
-        return round(a/b,4) if b != 0 else 10
+    return round(a/b,4) if b != 0 else 10
 
 def similarity_function_problem(a, ebpf, iterations):
 
@@ -523,7 +507,6 @@ def similarity_function_problem(a, ebpf, iterations):
 
         for r in RATES:
 
-            #for policy in ["as3_exp_5", "as3_exp_10", "as3_amp_exp_5", "as3_amp_exp_10"]:
             for policy in ["as3_amp_exp_5", "as3_amp_exp_10"]:
 
                 G_mean[rate][policy] = np.mean([G[r][it][policy] for it in range(iterations)])
@@ -561,14 +544,6 @@ def similarity_function_problem(a, ebpf, iterations):
                 print(f"{a} - as3_amp_exp_5 - rate: {r} - G_mean: {round(G_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_std[rate]["as3_amp_exp_5"], 4)} - delta_HBA_mean: {round(delta_HBA_mean[rate]["as3_amp_exp_5"], 4)} +- {round(delta_HBA_std[rate]["as3_amp_exp_5"], 4)}; G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_5"], 4)}")
                 print(f"{a} - as3_amp_exp_10 - rate: {r} - G_mean: {round(G_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_std[rate]["as3_amp_exp_10"], 4)} - delta_HBA_mean: {round(delta_HBA_mean[rate]["as3_amp_exp_10"], 4)} +- {round(delta_HBA_std[rate]["as3_amp_exp_10"], 4)}; G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_10"], 4)}")
 
-                #print(f"{a} - as3_amp_exp_5 - rate: {r} - G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_5"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_5"], 4)}")
-                #print(f"{a} - as3_amp_exp_10 - rate: {r} - G_det_mean: {round(G_det_mean[rate]["as3_amp_exp_10"], 4)} +- {round(G_det_std[rate]["as3_amp_exp_10"], 4)}")
-                #print(f"{a} - as3_exp_5 - rate: {r}- G_det_mean: {round(G_det_mean[rate][winner], 4)} +- {round(G_det_std[rate][winner], 4)}")
-                #print(f"{a} - as3_exp_10 - rate: {r}- G_det_mean: {round(G_det_mean[rate][winner], 4)} +- {round(G_det_std[rate][winner], 4)}")
-            #print(f"{a} - rate: {r} - winner: {"as3_amp_exp_10"} - G_det: {round(G_det[rate][winner], 4)}")
-        pp = "amp_exp_5" if amp_exp_5_count > amp_exp_10_count else "amp_exp_10"
-        #print(f"{a} - overall presence is {pp}")
-
     return
 
 def main():
@@ -585,7 +560,7 @@ def main():
         #similarity_function_problem(args.attack, args.ebpf, iterations=10)
         #operation_problem(args.attack, args.ebpf)
     else:
-        print("error...")
+        print("error...usage python3 compute_outcome -a <attack_name> ((-e yes) only if you submit the eBPF version)")
 
     return
 
